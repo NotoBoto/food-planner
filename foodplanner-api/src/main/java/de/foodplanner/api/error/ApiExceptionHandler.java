@@ -5,26 +5,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.web.ErrorResponse;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
 import jakarta.validation.Path;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
- * Übersetzt Fehler der Anwendungsschicht in {@link ProblemDetail}-Antworten (§5, §5.1).
+ * Übersetzt Fehler in {@link ProblemDetail}-Antworten (§5, §5.1).
  * Die Validierung selbst liegt nie im Endpunktcode (§3.2), sondern im {@code @Validated}-Handler;
  * hier wird nur ihre Verletzung als 400 mit {@code errors} je Feld ausgegeben.
  */
@@ -35,13 +35,13 @@ class ApiExceptionHandler {
 
     /**
      * Nur Verletzungen an Methodenparametern sind Fehler der Anfrage. Eine Verletzung am Rückgabewert oder an einem
-     * Objekt, das der Server selbst gebaut hat, ist ein Serverfehler; sie wird weitergeworfen und endet als 500.
+     * Objekt, das der Server selbst gebaut hat, ist ein Serverfehler und endet als 500.
      */
     @ExceptionHandler(ConstraintViolationException.class)
     ProblemDetail constraintViolation(ConstraintViolationException exception) {
         if (exception.getConstraintViolations().isEmpty()
                 || !exception.getConstraintViolations().stream()
-                        .allMatch(violation -> isParameterViolation(violation.getPropertyPath()))) {
+                .allMatch(violation -> isParameterViolation(violation.getPropertyPath()))) {
             return internalError(exception);
         }
         Map<String, List<String>> messages = new TreeMap<>();
@@ -71,13 +71,14 @@ class ApiExceptionHandler {
         return problem;
     }
 
-    // 1. @Valid auf @RequestBody (Feldfehler + globale Klassenfehler)
+    // @Valid auf @RequestBody (Feldfehler + globale Klassenfehler)
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ProblemDetail methodArgumentNotValid(MethodArgumentNotValidException exception) {
         Map<String, List<String>> messages = new TreeMap<>();
         for (FieldError error : exception.getBindingResult().getFieldErrors()) {
             String message = error.isBindingFailure() ? "Ungültiger Wert." : error.getDefaultMessage();
-            messages.computeIfAbsent(error.getField(), key -> new ArrayList<>()).add(message);        }
+            messages.computeIfAbsent(error.getField(), key -> new ArrayList<>()).add(message);
+        }
         for (ObjectError error : exception.getBindingResult().getGlobalErrors()) {
             messages.computeIfAbsent(error.getObjectName(), key -> new ArrayList<>())
                     .add(error.getDefaultMessage());
@@ -85,13 +86,13 @@ class ApiExceptionHandler {
         return badRequestWithErrors(messages);
     }
 
-    // 2. Falscher Datentyp in Pfad- oder Query-Parametern (z. B. "abc" statt Zahl)
+    // Falscher Datentyp in Pfad- oder Query-Parametern (z. B. "abc" statt Zahl)
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     ProblemDetail typeMismatch(MethodArgumentTypeMismatchException exception) {
         return badRequestWithErrors(Map.of(exception.getName(), List.of("Ungültiger Wert.")));
     }
 
-    // 3. Unlesbares/kaputtes JSON im Body
+    // Unlesbares/kaputtes JSON im Body
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail notReadable(HttpMessageNotReadableException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
@@ -100,9 +101,9 @@ class ApiExceptionHandler {
         return problem;
     }
 
+    /** Auffangnetz: Spring-eigene Fehler (405, 404 für unbekannte URLs ...) behalten ihren Status, der Rest wird 500. */
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception exception) {
-        // Spring-eigene Fehler (405, 415, unbekannte URL, ...) behalten ihren Status
         if (exception instanceof ErrorResponse errorResponse) {
             return errorResponse.getBody();
         }
@@ -112,7 +113,8 @@ class ApiExceptionHandler {
     private static ProblemDetail internalError(Exception exception) {
         log.error("Unerwarteter Fehler", exception);
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es später erneut.");
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es später erneut.");
         problem.setTitle("Interner Fehler");
         return problem;
     }
@@ -127,7 +129,6 @@ class ApiExceptionHandler {
         problem.setProperty("errors", errors);
         return problem;
     }
-
 
     private static boolean isParameterViolation(Path path) {
         for (Path.Node node : path) {

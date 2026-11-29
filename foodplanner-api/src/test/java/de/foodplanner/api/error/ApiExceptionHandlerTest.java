@@ -18,6 +18,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -69,22 +70,7 @@ class ApiExceptionHandlerTest {
         ProblemDetail problem = handler.constraintViolation(exception);
 
         assertThat(problem.getStatus()).isEqualTo(500);
-    }
-
-    @Test
-    void unexpectedExceptionIs500WithoutInternals() {
-        ProblemDetail problem = handler.unexpected(new IllegalStateException("geheimes Detail"));
-
-        assertThat(problem.getStatus()).isEqualTo(500);
-        assertThat(problem.getDetail()).doesNotContain("geheim");
-    }
-
-    @Test
-    void springErrorResponseKeepsItsStatus() {
-        ProblemDetail problem = handler.unexpected(
-                new org.springframework.web.HttpRequestMethodNotSupportedException("POST"));
-
-        assertThat(problem.getStatus()).isEqualTo(405);
+        assertThat(problem.getDetail()).doesNotContain("darf nicht leer sein");
     }
 
     @Test
@@ -138,6 +124,19 @@ class ApiExceptionHandlerTest {
     }
 
     @Test
+    void bindingFailureGetsReadableMessageInsteadOfSpringText() {
+        BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(new Object(), "query");
+        bindingResult.addError(new FieldError("query", "pageSize", "abc", true,
+                new String[] {"typeMismatch"}, null, "Failed to convert property value"));
+
+        ProblemDetail problem = handler.methodArgumentNotValid(
+                new MethodArgumentNotValidException(mock(MethodParameter.class), bindingResult));
+
+        assertThat(problem.getStatus()).isEqualTo(400);
+        assertThat(errors(problem).get("pageSize")).isEqualTo("Ungültiger Wert.");
+    }
+
+    @Test
     void typeMismatchIs400KeyedByParameterName() {
         MethodArgumentTypeMismatchException exception = new MethodArgumentTypeMismatchException(
                 "abc", Long.class, "recipeId", mock(MethodParameter.class),
@@ -160,6 +159,21 @@ class ApiExceptionHandlerTest {
         assertThat(problem.getTitle()).isEqualTo("Ungültige Anfrage");
         assertThat(problem.getDetail()).isEqualTo("Der Anfragekörper ist ungültig oder fehlt.");
         assertThat(problem.getProperties()).isNullOrEmpty();
+    }
+
+    @Test
+    void unexpectedExceptionIs500WithoutInternals() {
+        ProblemDetail problem = handler.unexpected(new IllegalStateException("geheimes Detail"));
+
+        assertThat(problem.getStatus()).isEqualTo(500);
+        assertThat(problem.getDetail()).doesNotContain("geheim");
+    }
+
+    @Test
+    void springErrorResponseKeepsItsStatus() {
+        ProblemDetail problem = handler.unexpected(new HttpRequestMethodNotSupportedException("POST"));
+
+        assertThat(problem.getStatus()).isEqualTo(405);
     }
 
     @SuppressWarnings("unchecked")
