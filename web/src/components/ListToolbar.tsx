@@ -29,7 +29,11 @@ export function ListToolbar({ list }: { list: ShoppingList }) {
       return
     }
     changeList({ type: 'replace', list: result.list })
-    setMessage({ kind: 'ok', text: `Importiert: ${result.list.items.length} Produkte.` })
+    const count = result.list.items.length
+    setMessage({
+      kind: 'ok',
+      text: `Importiert: ${count} ${count === 1 ? 'Produkt' : 'Produkte'}.`,
+    })
   }
 
   return (
