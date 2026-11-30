@@ -6,7 +6,7 @@ export function Layout() {
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-line bg-panel">
+      <header className="border-b border-line bg-panel print:hidden">
         <div className="mx-auto flex max-w-5xl items-center gap-8 px-4 py-3">
           <NavLink to="/" className="font-semibold text-accent">
             FoodPlanner

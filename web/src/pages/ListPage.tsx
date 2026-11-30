@@ -5,6 +5,7 @@ import { apiPost } from '../api/client'
 import type { Summary, SummaryLine, SummaryRequest } from '../api/types'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { GoalsPanel } from '../components/GoalsPanel'
+import { ListToolbar } from '../components/ListToolbar'
 import { formatGrams, formatKcal, formatPrice, formatPriceChange, per100 } from '../format'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { MAX_QUANTITY, MIN_QUANTITY } from '../limits'
@@ -15,7 +16,7 @@ import { changeList, discardStoredList, useShoppingList } from '../list/store'
 export const SUMMARY_DEBOUNCE_MS = 200
 
 export function ListPage() {
-  const { list, rejected } = useShoppingList()
+  const { list, rejected, revision } = useShoppingList()
 
   // Erst rechnen, wenn 200 ms nichts geändert wurde. So schickt schnelles Klicken auf „+“ nur eine Anfrage.
   const settled = useDebouncedValue(list, SUMMARY_DEBOUNCE_MS)
@@ -63,14 +64,19 @@ export function ListPage() {
     <>
       <h1 className="text-2xl font-semibold">Einkaufsliste</h1>
 
+      <div className="mt-6">
+        <ListToolbar list={list} />
+      </div>
+
       {/* Über der Liste, damit Entfernen und Leeren auch bei einem Fehler bedienbar bleiben */}
       {summary.error && (
-        <div className="mt-6">
+        <div className="mt-6 print:hidden">
           <ErrorMessage error={summary.error} />
         </div>
       )}
 
-      <div className="mt-6 grid gap-8 md:grid-cols-[1fr_16rem] md:items-start">
+      {/* Gedruckt wird dieselbe Ansicht, nur ohne Bedienelemente und Ziele (Spezifikation 7.3). */}
+      <div className="mt-6 grid gap-8 md:grid-cols-[1fr_16rem] md:items-start print:block">
         <div>
           {list.items.length === 0 ? (
             <p className="text-ink-muted">
@@ -82,7 +88,7 @@ export function ListPage() {
           ) : (
             <section
               aria-label="Kassenbon"
-              className="rounded-md border border-line bg-panel p-4 font-mono text-sm"
+              className="rounded-md border border-line bg-panel p-4 font-mono text-sm print:border-0 print:p-0"
             >
               <ul>
                 {inCatalog.map((item) => (
@@ -95,7 +101,11 @@ export function ListPage() {
                 ))}
               </ul>
               <Totals summary={shown} />
-              <button type="button" onClick={clear} className="mt-4 text-danger underline">
+              <button
+                type="button"
+                onClick={clear}
+                className="mt-4 text-danger underline print:hidden"
+              >
                 Liste leeren
               </button>
             </section>
@@ -104,11 +114,15 @@ export function ListPage() {
           {gone.length > 0 && <GoneItems items={gone} />}
         </div>
 
-        <GoalsPanel
-          goals={list.goals}
-          progress={shown?.goalProgress}
-          onChange={(goals) => changeList({ type: 'setGoals', goals })}
-        />
+        <div className="print:hidden">
+          {/* Neu aufbauen, wenn die Liste von außen kommt, damit die Felder die neuen Ziele zeigen */}
+          <GoalsPanel
+            key={revision}
+            goals={list.goals}
+            progress={shown?.goalProgress}
+            onChange={(goals) => changeList({ type: 'setGoals', goals })}
+          />
+        </div>
       </div>
     </>
   )
@@ -124,15 +138,20 @@ type RowProps = {
 function Row({ item, line, productId }: RowProps) {
   const change = line ? formatPriceChange(line.priceChangeCents) : ''
   return (
-    <li className="border-b border-dashed border-line-strong py-3 first:pt-0 last:border-b-0">
+    // break-inside-avoid: Eine Zeile wird beim Drucken nie auf zwei Seiten verteilt.
+    <li className="break-inside-avoid border-b border-dashed border-line-strong py-3 first:pt-0 last:border-b-0">
       <div className="flex justify-between gap-4">
-        {productId === undefined ? (
-          <span className="font-medium">{item.name}</span>
-        ) : (
-          <Link to={`/product/${productId}`} className="font-medium hover:underline">
-            {item.name}
-          </Link>
-        )}
+        <span>
+          {/* Im Druck fehlt der Mengenschalter, dann steht die Menge vor dem Namen. */}
+          <span className="hidden print:inline">{item.quantity} × </span>
+          {productId === undefined ? (
+            <span className="font-medium">{item.name}</span>
+          ) : (
+            <Link to={`/product/${productId}`} className="font-medium hover:underline">
+              {item.name}
+            </Link>
+          )}
+        </span>
         <span className="tabular-nums">{line ? formatPrice(line.lineTotalCents) : '…'}</span>
       </div>
 
@@ -146,7 +165,7 @@ function Row({ item, line, productId }: RowProps) {
       )}
       {change && <p className="mt-1">Seit dem Hinzufügen {change}</p>}
 
-      <div className="mt-2 flex items-center gap-4">
+      <div className="mt-2 flex items-center gap-4 print:hidden">
         <QuantityStepper item={item} />
         <button
           type="button"
@@ -229,7 +248,7 @@ function GoneItems({ items }: { items: ListItem[] }) {
               type="button"
               onClick={() => changeList({ type: 'remove', productKey: item.productKey })}
               aria-label={`${item.name} entfernen`}
-              className="underline hover:text-ink"
+              className="underline hover:text-ink print:hidden"
             >
               Entfernen
             </button>

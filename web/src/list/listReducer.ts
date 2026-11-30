@@ -10,6 +10,7 @@ export type ListAction =
   | { type: 'remove'; productKey: string }
   | { type: 'clear' }
   | { type: 'setGoals'; goals: Goals }
+  | { type: 'replace'; list: ShoppingList }
 
 // Alle Änderungen an der Liste. Gibt immer eine neue Liste zurück und hält die Grenzen aus limits.ts ein.
 export function listReducer(list: ShoppingList, action: ListAction): ShoppingList {
@@ -39,6 +40,9 @@ export function listReducer(list: ShoppingList, action: ListAction): ShoppingLis
       return { ...list, items: list.items.filter((item) => item.productKey !== action.productKey) }
     case 'clear':
       return { ...list, items: [] }
+    // Import: Liste und Ziele aus der Datei übernehmen. Geprüft hat sie vorher das zod-Schema.
+    case 'replace':
+      return action.list
     case 'setGoals': {
       // Sind alle Felder leer, gibt es keine Ziele (goals: null statt eines leeren Objekts).
       const anyGoal = Object.values(action.goals).some((value) => value !== null)
