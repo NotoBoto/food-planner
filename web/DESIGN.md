@@ -121,9 +121,10 @@ mit der Anzahl der Produkte. Einen Link zum Review gibt es nicht, die Seite ist 
 - Jede Zeile hat Name, Mengenschalter, Stückpreis, Zeilensumme und „Entfernen“, dazu Eiweiß und
   kcal pro 100 g bzw. 100 ml und die Differenz, falls sich der Preis seit dem Hinzufügen geändert
   hat. Unter den Zeilen stehen Summe, Preisänderung insgesamt und die Summen der Nährwerte.
-- Neben dem Bon die Ziele mit Fortschrittsbalken, auf dem Handy darunter. Ziele gibt es nur
-  komplett: Ein Schalter „Ziele verwenden“ blendet die fünf Felder ein, alle mit Vorschlagswerten.
-  Das Budget wird in Euro mit Komma eingegeben und in Cent gespeichert. Über 100 % wird nur das
+- Neben dem Bon die fünf Ziele mit Fortschrittsbalken, auf dem Handy darunter. Jedes Ziel ist
+  einzeln optional: Ein leeres Feld heißt kein Ziel und hat keinen Balken. Gespeichert wird es als
+  `null`, sind alle Felder leer, ist `goals` gleich `null`. 0 nimmt das Feld nicht an, weil die API
+  es ablehnt. Das Budget wird in Euro mit Komma eingegeben und in Cent gespeichert. Über 100 % wird nur das
   Budget rot, weil bei Nährwerten offen ist, ob ein Ziel Minimum oder Maximum ist.
 - Oben Exportieren, Importieren und Drucken. Importieren ersetzt Liste und Ziele und fragt vorher
   nach, wenn die Liste nicht leer ist. „Liste leeren“ fragt immer nach. Beim Drucken fallen

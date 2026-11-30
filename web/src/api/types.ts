@@ -11,3 +11,11 @@ export type CatalogInfo = Schemas['CatalogInfo']
 /** Query-Parameter von GET /products/search */
 export type SearchQuery = NonNullable<operations['search']['parameters']['query']>
 export type SearchSort = NonNullable<SearchQuery['sort']>
+
+export type ProductDetail = Schemas['ProductDetail']
+
+/** POST /shopping-list/summary: was hingeschickt wird und was zurückkommt */
+export type SummaryRequest = Schemas['ShoppingListSummaryRequest']
+export type Summary = Schemas['ShoppingListSummaryResponse']
+export type SummaryLine = Schemas['Line']
+export type GoalProgress = Schemas['GoalProgress']

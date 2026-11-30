@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { server } from '../test/server'
-import { apiGet } from './client'
+import { apiGet, apiPost } from './client'
 
 // Kleine Testkomponente: lädt catalog/info und zeigt die Zahl oder den Fehler.
 function CatalogCount() {
@@ -76,6 +76,18 @@ describe('apiGet', () => {
     expect(requested?.has('category')).toBe(false)
   })
 
+  it('schickt bei POST den Body als JSON', async () => {
+    let received: unknown
+    server.use(
+      http.post('*/api/v1/products/batch', async ({ request }) => {
+        received = await request.json()
+        return HttpResponse.json([])
+      }),
+    )
+    await expect(apiPost('/api/v1/products/batch', { keys: ['aldi:1001'] })).resolves.toEqual([])
+    expect(received).toEqual({ keys: ['aldi:1001'] })
+  })
+
   // Diese Aufrufe laufen nie. tsc prüft beim Bauen, dass sie Typfehler sind.
   it('lässt nur Pfade und Parameter aus der Spezifikation zu', () => {
     const typeChecks = () => {
@@ -83,6 +95,8 @@ describe('apiGet', () => {
       void apiGet('/api/v1/gibt-es-nicht')
       // @ts-expect-error sort nur in snake_case
       void apiGet('/api/v1/products/search', { sort: 'PRICE_ASC' })
+      // @ts-expect-error falscher Body
+      void apiPost('/api/v1/products/batch', { productKeys: [] })
     }
     expect(typeChecks).toBeTypeOf('function')
   })

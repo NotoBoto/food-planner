@@ -6,6 +6,7 @@ import {
   formatKcal,
   formatPackage,
   formatPrice,
+  formatPriceChange,
   formatPricePerUnit,
   isValidDecimalInput,
   isValidEuroInput,
@@ -18,6 +19,12 @@ import {
 const nbsp = '\u00a0'
 
 describe('format', () => {
+  it('beschreibt eine Preisänderung mit Richtung', () => {
+    expect(formatPriceChange(10)).toBe(`0,10${nbsp}€ teurer`)
+    expect(formatPriceChange(-25)).toBe(`0,25${nbsp}€ günstiger`)
+    expect(formatPriceChange(0)).toBe('')
+  })
+
   it('schreibt Preise deutsch', () => {
     expect(formatPrice(109)).toBe(`1,09${nbsp}€`)
     expect(formatPricePerUnit(178, 'G')).toBe(`1,78${nbsp}€/kg`)

@@ -5,10 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { product } from '../test/handlers'
 import { ProductCard } from './ProductCard'
 
-function renderCard(overrides: Parameters<typeof product>[0], onAdd = vi.fn()) {
+function renderCard(overrides: Parameters<typeof product>[0], onAdd = vi.fn(), canAdd = true) {
   render(
     <MemoryRouter>
-      <ProductCard product={product(overrides)} onAdd={onAdd} />
+      <ProductCard product={product(overrides)} onAdd={onAdd} canAdd={canAdd} onList={0} />
     </MemoryRouter>,
   )
   return onAdd
@@ -56,5 +56,12 @@ describe('ProductCard', () => {
       screen.getByRole('button', { name: 'Haferflocken zart zur Liste hinzufügen' }),
     )
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 42 }))
+  })
+
+  it('graut das Plus aus, wenn nichts mehr auf die Liste passt', () => {
+    renderCard({}, vi.fn(), false)
+    expect(
+      screen.getByRole('button', { name: 'Haferflocken zart zur Liste hinzufügen' }),
+    ).toBeDisabled()
   })
 })

@@ -25,7 +25,8 @@ import {
   parseEuroToCents,
 } from '../format'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
-import { addToList } from '../list/addToList'
+import { isFull } from '../list/listReducer'
+import { addToList, canAddToList, useShoppingList } from '../list/store'
 
 type ParamChanges = Record<string, string | undefined>
 
@@ -235,6 +236,7 @@ type ResultsProps = {
 }
 
 function Results({ data, searchText, filtersSet, onResetFilters, onPage }: ResultsProps) {
+  const listState = useShoppingList()
   if (data.totalCount === 0) {
     return (
       <div className="text-ink-muted">
@@ -268,9 +270,28 @@ function Results({ data, searchText, filtersSet, onResetFilters, onPage }: Resul
           Mindestens {TEXT_HIT_LIMIT} Treffer, grenze die Suche ein.
         </p>
       )}
+      {listState.rejected ? (
+        <p className="mt-1 text-sm text-ink-muted">
+          Die gespeicherte Einkaufsliste konnte nicht geladen werden, mehr dazu auf der
+          Einkaufsliste.
+        </p>
+      ) : (
+        isFull(listState.list) && (
+          <p className="mt-1 text-sm text-ink-muted">Die Liste ist voll (200 Produkte).</p>
+        )
+      )}
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
         {data.items.map((product) => (
-          <ProductCard key={product.id} product={product} onAdd={addToList} />
+          <ProductCard
+            key={product.id}
+            product={product}
+            onAdd={addToList}
+            canAdd={canAddToList(listState, product.productKey)}
+            onList={
+              listState.list.items.find((item) => item.productKey === product.productKey)
+                ?.quantity ?? 0
+            }
+          />
         ))}
       </div>
       <Pagination page={data.page} totalPages={data.totalPages} onChange={onPage} />
