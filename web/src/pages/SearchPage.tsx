@@ -95,7 +95,7 @@ export function SearchPage() {
 
   const search = useQuery({
     queryKey: ['search', query],
-    queryFn: () => apiGet('/api/v1/products/search', query),
+    queryFn: () => apiGet('/api/v1/products/search', { query }),
     // Läuft parallel zu catalog/info und hört erst auf, wenn der Katalog sicher leer ist.
     // Ein Fehler oder eine langsame Antwort von catalog/info hält die Suche also nicht auf.
     enabled: !catalogEmpty,

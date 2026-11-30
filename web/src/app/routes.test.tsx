@@ -5,7 +5,7 @@ import { renderRoute } from '../test/render'
 describe('Routing', () => {
   it.each([
     ['/', 'Produkte suchen'],
-    ['/product/42', 'Produkt: 42'],
+    ['/product/42', 'Haferflocken zart'],
     ['/list', 'Einkaufsliste'],
     ['/admin', 'Review'],
   ])('zeigt unter %s die Überschrift „%s“', async (path, heading) => {

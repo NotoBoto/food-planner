@@ -70,10 +70,24 @@ describe('apiGet', () => {
         return HttpResponse.json({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
       }),
     )
-    await apiGet('/api/v1/products/search', { q: 'milch', sort: 'price_asc', category: undefined })
+    await apiGet('/api/v1/products/search', {
+      query: { q: 'milch', sort: 'price_asc', category: undefined },
+    })
     expect(requested?.get('q')).toBe('milch')
     expect(requested?.get('sort')).toBe('price_asc')
     expect(requested?.has('category')).toBe(false)
+  })
+
+  it('setzt Pfad-Parameter in die Adresse ein', async () => {
+    let requested = ''
+    server.use(
+      http.get('*/api/v1/products/:id', ({ request }) => {
+        requested = new URL(request.url).pathname
+        return HttpResponse.json(null)
+      }),
+    )
+    await apiGet('/api/v1/products/{id}', { path: { id: 42 } })
+    expect(requested).toBe('/api/v1/products/42')
   })
 
   it('schickt bei POST den Body als JSON', async () => {
@@ -94,7 +108,9 @@ describe('apiGet', () => {
       // @ts-expect-error unbekannter Pfad
       void apiGet('/api/v1/gibt-es-nicht')
       // @ts-expect-error sort nur in snake_case
-      void apiGet('/api/v1/products/search', { sort: 'PRICE_ASC' })
+      void apiGet('/api/v1/products/search', { query: { sort: 'PRICE_ASC' } })
+      // @ts-expect-error die ID fehlt
+      void apiGet('/api/v1/products/{id}')
       // @ts-expect-error falscher Body
       void apiPost('/api/v1/products/batch', { productKeys: [] })
     }
