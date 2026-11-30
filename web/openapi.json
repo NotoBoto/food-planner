@@ -47,6 +47,37 @@
         "tags" : [ "categories-controller" ]
       }
     },
+    "/api/v1/products/batch" : {
+      "post" : {
+        "operationId" : "batch",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductBatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ProductDetail"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "product-detail-controller" ]
+      }
+    },
     "/api/v1/products/search" : {
       "get" : {
         "operationId" : "search",
@@ -129,6 +160,61 @@
         },
         "tags" : [ "product-search-controller" ]
       }
+    },
+    "/api/v1/products/{id}" : {
+      "get" : {
+        "operationId" : "detail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductDetail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "product-detail-controller" ]
+      }
+    },
+    "/api/v1/shopping-list/summary" : {
+      "post" : {
+        "operationId" : "summary",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShoppingListSummaryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShoppingListSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shopping-list-controller" ]
+      }
     }
   },
   "components" : {
@@ -146,6 +232,142 @@
           }
         },
         "required" : [ "lastScrapedAt", "productCount" ]
+      },
+      "GoalProgress" : {
+        "type" : "object",
+        "properties" : {
+          "budgetPct" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "carbsPct" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "fatPct" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "kcalPct" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "proteinPct" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        },
+        "required" : [ "budgetPct", "carbsPct", "fatPct", "kcalPct", "proteinPct" ]
+      },
+      "Goals" : {
+        "type" : "object",
+        "properties" : {
+          "budgetCents" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "carbs" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "fat" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "kcal" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "protein" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        },
+        "required" : [ "budgetCents", "carbs", "fat", "kcal", "protein" ]
+      },
+      "Item" : {
+        "type" : "object",
+        "properties" : {
+          "addedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "priceAtAddCents" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "productKey" : {
+            "type" : [ "string", "null" ]
+          },
+          "quantity" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        },
+        "required" : [ "addedAt", "priceAtAddCents", "productKey", "quantity" ]
+      },
+      "Line" : {
+        "type" : "object",
+        "properties" : {
+          "addedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "carbs" : {
+            "type" : [ "number", "null" ]
+          },
+          "carbs100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "fat" : {
+            "type" : [ "number", "null" ]
+          },
+          "fat100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "kcal" : {
+            "type" : [ "number", "null" ]
+          },
+          "kcal100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "lineTotalCents" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "priceAtAddCents" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "priceChangeCents" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "productKey" : {
+            "type" : "string"
+          },
+          "protein" : {
+            "type" : [ "number", "null" ]
+          },
+          "protein100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "unitPriceCents" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "addedAt", "carbs", "carbs100g", "fat", "fat100g", "kcal", "kcal100g", "lineTotalCents", "name", "priceAtAddCents", "priceChangeCents", "productKey", "protein", "protein100g", "quantity", "unit", "unitPriceCents" ]
       },
       "PagedResultProductSummary" : {
         "type" : "object",
@@ -174,6 +396,102 @@
           }
         },
         "required" : [ "items", "page", "pageSize", "totalCount", "totalPages" ]
+      },
+      "PriceHistoryEntry" : {
+        "type" : "object",
+        "properties" : {
+          "isCurrent" : {
+            "type" : "boolean"
+          },
+          "priceCents" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "scrapedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "isCurrent", "priceCents", "scrapedAt" ]
+      },
+      "ProductBatchRequest" : {
+        "type" : "object",
+        "properties" : {
+          "keys" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "keys" ]
+      },
+      "ProductDetail" : {
+        "type" : "object",
+        "properties" : {
+          "aldiDepartment" : {
+            "type" : [ "string", "null" ]
+          },
+          "aldiUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "brand" : {
+            "type" : [ "string", "null" ]
+          },
+          "carbs100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "category" : {
+            "type" : [ "string", "null" ]
+          },
+          "fat100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "kcal100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "offCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "offUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "packageGrams" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "priceCents" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "priceHistory" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PriceHistoryEntry"
+            }
+          },
+          "pricePerKgCents" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "productKey" : {
+            "type" : "string"
+          },
+          "protein100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "aldiDepartment", "aldiUrl", "brand", "carbs100g", "category", "fat100g", "id", "kcal100g", "name", "offCode", "offUrl", "packageGrams", "priceCents", "priceHistory", "pricePerKgCents", "productKey", "protein100g", "unit" ]
       },
       "ProductSummary" : {
         "type" : "object",
@@ -223,6 +541,79 @@
           }
         },
         "required" : [ "brand", "carbs100g", "category", "fat100g", "id", "kcal100g", "name", "packageGrams", "priceCents", "pricePerKgCents", "productKey", "protein100g", "unit" ]
+      },
+      "ShoppingListSummaryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "goals" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Goals"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "items" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "$ref" : "#/components/schemas/Item"
+            }
+          }
+        },
+        "required" : [ "goals", "items" ]
+      },
+      "ShoppingListSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "goalProgress" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/GoalProgress"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Line"
+            }
+          },
+          "missingProductKeys" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/Totals"
+          }
+        },
+        "required" : [ "goalProgress", "lines", "missingProductKeys", "totals" ]
+      },
+      "Totals" : {
+        "type" : "object",
+        "properties" : {
+          "carbs" : {
+            "type" : "number"
+          },
+          "fat" : {
+            "type" : "number"
+          },
+          "kcal" : {
+            "type" : "number"
+          },
+          "priceCents" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "priceDifferenceCents" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "protein" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "carbs", "fat", "kcal", "priceCents", "priceDifferenceCents", "protein" ]
       }
     }
   }
