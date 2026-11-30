@@ -1,17 +1,23 @@
 package de.foodplanner.infrastructure;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +35,8 @@ public class AldiPriceSnapshotStore {
 
     private static final DateTimeFormatter FILE_TIMESTAMP =
             DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss.SSSSSSSSS'Z'").withZone(ZoneOffset.UTC);
+    private static final String SNAPSHOT_PATTERN =
+            "aldi-prices-[0-9]{8}T[0-9]{6}\\.[0-9]{9}Z\\.json(?:\\.gz)?";
 
     private final Path directory;
     private final Clock clock;
@@ -45,42 +53,97 @@ public class AldiPriceSnapshotStore {
         this.clock = clock;
     }
 
-    public Path write(List<SnapshotPage> pages, List<String> sitemapUrls, ScrapeReport report) {
-        Instant generatedAt = clock.instant();
-        Snapshot snapshot = new Snapshot(generatedAt.toString(), pages, sitemapUrls,
-                new Coverage(report.considered(), report.fetched(), report.skipped(), report.failed()));
-        Path file = directory.resolve("aldi-prices-" + FILE_TIMESTAMP.format(generatedAt) + ".json");
+    public synchronized Path write(
+            List<SnapshotPage> pages, List<String> sitemapUrls, ScrapeReport report) {
         try {
             Files.createDirectories(directory);
-            Files.writeString(file, mapper.writeValueAsString(snapshot) + System.lineSeparator(),
-                    StandardCharsets.UTF_8);
-            return file;
+            Instant generatedAt = nextGeneratedAt();
+            Snapshot snapshot = new Snapshot(generatedAt.toString(), pages, sitemapUrls,
+                    new Coverage(report.considered(), report.fetched(), report.skipped(), report.failed()));
+            Path file = directory.resolve(fileName(generatedAt));
+            Path temporaryFile = Files.createTempFile(directory, "aldi-prices-", ".tmp");
+            try {
+                try (OutputStream output = new GZIPOutputStream(Files.newOutputStream(temporaryFile))) {
+                    mapper.writeValue(output, snapshot);
+                }
+                try {
+                    Files.move(temporaryFile, file, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException exception) {
+                    throw new IOException("Dateisystem unterstützt kein atomares Snapshot-Umbenennen", exception);
+                }
+                return file;
+            } finally {
+                Files.deleteIfExists(temporaryFile);
+            }
         } catch (IOException exception) {
-            throw new UncheckedIOException("Aldi-Snapshot konnte nicht geschrieben werden: " + file, exception);
+            throw new UncheckedIOException("Aldi-Snapshot konnte nicht geschrieben werden: "
+                    + directory.toAbsolutePath().normalize(), exception);
         }
     }
 
     public Snapshot readLatest() {
+        return readLatestIfPresent().orElseThrow(this::missingSnapshot);
+    }
+
+    public Optional<Snapshot> readLatestIfPresent() {
         if (!Files.isDirectory(directory)) {
-            throw missingSnapshot();
+            return Optional.empty();
         }
         try (Stream<Path> files = Files.list(directory)) {
-            Path latest = files
-                    .filter(path -> path.getFileName().toString()
-                            .matches("aldi-prices-[0-9]{8}T[0-9]{6}\\.[0-9]{9}Z\\.json"))
-                    .max(Comparator.comparing(path -> path.getFileName().toString()))
-                    .orElseThrow(this::missingSnapshot);
-            return mapper.readValue(Files.readString(latest, StandardCharsets.UTF_8), Snapshot.class);
+            Optional<Path> latest = files
+                    .filter(path -> path.getFileName().toString().matches(SNAPSHOT_PATTERN))
+                    .max(Comparator.comparing(path -> path.getFileName().toString()));
+            if (latest.isEmpty()) {
+                return Optional.empty();
+            }
+            try (InputStream input = openSnapshot(latest.get())) {
+                return Optional.of(mapper.readValue(input, Snapshot.class));
+            }
         } catch (IOException exception) {
-            throw new UncheckedIOException("Aldi-Snapshot konnte nicht gelesen werden: " + directory, exception);
+            throw new UncheckedIOException("Aldi-Snapshot konnte nicht gelesen werden: "
+                    + directory.toAbsolutePath().normalize(), exception);
         } catch (JacksonException exception) {
-            throw new IllegalStateException("Aldi-Snapshot ist ungültig: " + directory, exception);
+            throw new IllegalStateException("Aldi-Snapshot ist ungültig: "
+                    + directory.toAbsolutePath().normalize(), exception);
         }
     }
 
+    private Instant nextGeneratedAt() throws IOException {
+        Instant generatedAt = clock.instant();
+        Optional<Path> latest = latestSnapshotPath();
+        if (latest.isPresent()) {
+            String name = latest.get().getFileName().toString();
+            Instant latestTime = Instant.from(FILE_TIMESTAMP.parse(name.substring(
+                    "aldi-prices-".length(), name.length() - (name.endsWith(".json.gz") ? 8 : 5))));
+            if (!generatedAt.isAfter(latestTime)) {
+                generatedAt = latestTime.plusNanos(1);
+            }
+        }
+        return generatedAt;
+    }
+
+    private Optional<Path> latestSnapshotPath() throws IOException {
+        try (Stream<Path> files = Files.list(directory)) {
+            return files.filter(path -> path.getFileName().toString().matches(SNAPSHOT_PATTERN))
+                    .max(Comparator.comparing(path -> path.getFileName().toString()));
+        }
+    }
+
+    private static String fileName(Instant generatedAt) {
+        return "aldi-prices-" + FILE_TIMESTAMP.format(generatedAt) + ".json.gz";
+    }
+
+    private static InputStream openSnapshot(Path path) throws IOException {
+        InputStream input = Files.newInputStream(path);
+        if (path.getFileName().toString().endsWith(".gz")) {
+            return new GZIPInputStream(input);
+        }
+        return input;
+    }
+
     private IllegalStateException missingSnapshot() {
-        return new IllegalStateException("Kein Aldi-Snapshot unter " + directory + " gefunden. "
-                + "Bitte einmal mit --fetch ausführen.");
+        return new IllegalStateException("Kein Aldi-Snapshot unter "
+                + directory.toAbsolutePath().normalize() + " gefunden. Bitte einmal mit --fetch ausführen.");
     }
 
     public record Snapshot(String generatedAt, List<SnapshotPage> pages, List<String> sitemapUrls,

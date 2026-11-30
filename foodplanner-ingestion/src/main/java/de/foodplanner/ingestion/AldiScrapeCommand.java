@@ -23,10 +23,13 @@ public class AldiScrapeCommand implements Runnable {
 
     @Override
     public void run() {
-        PriceScraper.ScrapeReport report = fetch
-                ? scraper.scrape(full)
-                : scraper.scrapeFromLatestSnapshot();
-        System.out.printf("Aldi: %d betrachtet, %d geladen, %d übersprungen, %d fehlgeschlagen%n",
-                report.considered(), report.fetched(), report.skipped(), report.failed());
+        if (fetch) {
+            PriceScraper.ScrapeReport report = scraper.scrape(full);
+            System.out.printf("Aldi: %d betrachtet, %d geladen, %d übersprungen, %d fehlgeschlagen%n",
+                    report.considered(), report.fetched(), report.skipped(), report.failed());
+            return;
+        }
+        PriceScraper.ScrapeReport report = scraper.scrapeFromLatestSnapshot();
+        System.out.printf("Aldi-Snapshot: %d Seiten eingelesen, keine Netzwerkanfrage%n", report.fetched());
     }
 }
