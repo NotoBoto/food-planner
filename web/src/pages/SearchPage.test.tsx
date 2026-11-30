@@ -144,12 +144,16 @@ describe('SearchPage', () => {
       ),
     )
     answerSearch(() => HttpResponse.json(page([])))
-    renderRoute('/')
+    const router = renderRoute('/')
     expect(await screen.findByText('Der Katalog ist noch leer.')).toBeInTheDocument()
     expect(screen.getByLabelText('Produkt, Marke oder EAN')).toBeDisabled()
-    // Höchstens die eine Suche, die parallel zu catalog/info lief, und kein zusätzliches „Keine Treffer“.
+
+    // Sobald der Katalog sicher leer ist, wird nicht mehr gesucht, auch nicht bei einer neuen Adresse.
     await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(searches.length).toBeLessThanOrEqual(1)
+    const searchesBefore = searches.length
+    await router.navigate('/?q=milch')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(searches).toHaveLength(searchesBefore)
     expect(screen.queryByText(/Keine Treffer/)).not.toBeInTheDocument()
   })
 
