@@ -100,9 +100,9 @@ class ProductSearchEndpointTest {
 
     @Test
     void unknownSortIs400() throws Exception {
-        // errors.sort kommt mit #25 (Bindungsfehler)
         mockMvc.perform(get("/api/v1/products/search").param("sort", "foo"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.sort").exists());
     }
 
     @Test
