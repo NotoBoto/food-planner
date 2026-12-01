@@ -16,7 +16,7 @@ import { changeList, discardStoredList, useShoppingList } from '../list/store'
 export const SUMMARY_DEBOUNCE_MS = 200
 
 export function ListPage() {
-  const { list, rejected, revision } = useShoppingList()
+  const { list, rejected } = useShoppingList()
 
   // Erst rechnen, wenn 200 ms nichts geändert wurde. So schickt schnelles Klicken auf „+“ nur eine Anfrage.
   const settled = useDebouncedValue(list, SUMMARY_DEBOUNCE_MS)
@@ -115,9 +115,7 @@ export function ListPage() {
         </div>
 
         <div className="print:hidden">
-          {/* Neu aufbauen, wenn die Liste von außen kommt, damit die Felder die neuen Ziele zeigen */}
           <GoalsPanel
-            key={revision}
             goals={list.goals}
             progress={shown?.goalProgress}
             onChange={(goals) => changeList({ type: 'setGoals', goals })}

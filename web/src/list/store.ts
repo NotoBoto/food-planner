@@ -10,18 +10,16 @@ type ListState = {
   list: ShoppingList
   /** Gesetzt, wenn die gespeicherte Liste abgelehnt wurde. Dann wird nichts überschrieben. */
   rejected: 'version' | 'invalid' | null
-  /** Zählt hoch, wenn die Liste von außen kommt (Import, anderer Tab). Eingabefelder fangen dann neu an. */
-  revision: number
 }
 
 let state = load()
 const listeners = new Set<() => void>()
 
-function load(revision = 0): ListState {
+function load(): ListState {
   const result = readList()
   return result.ok
-    ? { list: result.list, rejected: null, revision }
-    : { list: emptyList, rejected: result.reason, revision }
+    ? { list: result.list, rejected: null }
+    : { list: emptyList, rejected: result.reason }
 }
 
 function setState(next: ListState) {
@@ -37,20 +35,19 @@ export function changeList(action: ListAction): void {
   const list = listReducer(state.list, action)
   if (list !== state.list) {
     writeList(list)
-    const revision = action.type === 'replace' ? state.revision + 1 : state.revision
-    setState({ list, rejected: null, revision })
+    setState({ list, rejected: null })
   }
 }
 
 /** Verwirft eine abgelehnte gespeicherte Liste und fängt leer an. */
 export function discardStoredList(): void {
   writeList(emptyList)
-  setState({ list: emptyList, rejected: null, revision: state.revision + 1 })
+  setState({ list: emptyList, rejected: null })
 }
 
 /** Liest die Liste neu aus dem localStorage, z. B. nach einer Änderung in einem anderen Tab. */
 export function reloadList(): void {
-  setState(load(state.revision + 1))
+  setState(load())
 }
 
 export function addToList(product: ProductSummary): void {
