@@ -1,4 +1,4 @@
-package de.foodplanner.api.error;
+package de.foodplanner.application.error;
 
 public class ResourceConflictException extends RuntimeException {
 

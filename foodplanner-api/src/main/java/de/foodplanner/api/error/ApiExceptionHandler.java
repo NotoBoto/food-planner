@@ -9,11 +9,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -22,6 +24,9 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
 import jakarta.validation.Path;
+
+import de.foodplanner.application.error.ResourceConflictException;
+import de.foodplanner.application.error.ResourceNotFoundException;
 
 /**
  * Übersetzt Fehler in {@link ProblemDetail}-Antworten (§5, §5.1).
@@ -32,6 +37,19 @@ import jakarta.validation.Path;
 class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    /** Deutsche Titel für die Standardfehler von Spring, die das Frontend direkt anzeigt (§7.4). */
+    private static final Map<HttpStatus, String> GERMAN_TITLES = Map.of(
+            HttpStatus.NOT_FOUND, "Nicht gefunden",
+            HttpStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt",
+            HttpStatus.NOT_ACCEPTABLE, "Format nicht verfügbar",
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Format nicht unterstützt");
+
+    private static final Map<HttpStatus, String> GERMAN_DETAILS = Map.of(
+            HttpStatus.NOT_FOUND, "Diese Adresse gibt es nicht.",
+            HttpStatus.METHOD_NOT_ALLOWED, "Diese Methode wird für die Adresse nicht unterstützt.",
+            HttpStatus.NOT_ACCEPTABLE, "Das gewünschte Antwortformat wird nicht angeboten.",
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Das Format der Anfrage wird nicht unterstützt. Erwartet wird JSON.");
 
     /**
      * Nur Verletzungen an Methodenparametern sind Fehler der Anfrage. Eine Verletzung am Rückgabewert oder an einem
@@ -80,7 +98,7 @@ class ApiExceptionHandler {
             messages.computeIfAbsent(error.getField(), key -> new ArrayList<>()).add(message);
         }
         for (ObjectError error : exception.getBindingResult().getGlobalErrors()) {
-            messages.computeIfAbsent(error.getObjectName(), key -> new ArrayList<>())
+            messages.computeIfAbsent("body", key -> new ArrayList<>())
                     .add(error.getDefaultMessage());
         }
         return badRequestWithErrors(messages);
@@ -92,6 +110,12 @@ class ApiExceptionHandler {
         return badRequestWithErrors(Map.of(exception.getName(), List.of("Ungültiger Wert.")));
     }
 
+    // Pflichtparameter fehlt
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    ProblemDetail missingParameter(MissingServletRequestParameterException exception) {
+        return badRequestWithErrors(Map.of(exception.getParameterName(), List.of("Pflichtangabe fehlt.")));
+    }
+
     // Unlesbares/kaputtes JSON im Body
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail notReadable(HttpMessageNotReadableException exception) {
@@ -101,13 +125,25 @@ class ApiExceptionHandler {
         return problem;
     }
 
-    /** Auffangnetz: Spring-eigene Fehler (405, 404 für unbekannte URLs ...) behalten ihren Status, der Rest wird 500. */
+    /**
+     * Auffangnetz: Spring-eigene Fehler (405, 415, 404 für unbekannte URLs ...) behalten Status und Header
+     * (z. B. {@code Allow}); ihre englischen Standardtexte werden durch deutsche ersetzt. Eigene Titel, etwa der 404
+     * für ein unbekanntes Produkt, bleiben unverändert. Alles andere wird ein 500 ohne interne Details.
+     */
     @ExceptionHandler(Exception.class)
-    ProblemDetail unexpected(Exception exception) {
+    ResponseEntity<ProblemDetail> unexpected(Exception exception) {
         if (exception instanceof ErrorResponse errorResponse) {
-            return errorResponse.getBody();
+            ProblemDetail body = errorResponse.getBody();
+            HttpStatus status = HttpStatus.resolve(body.getStatus());
+            if (status != null && status.getReasonPhrase().equals(body.getTitle())) {
+                body.setTitle(GERMAN_TITLES.getOrDefault(status, "Fehler"));
+                body.setDetail(GERMAN_DETAILS.getOrDefault(status, "Die Anfrage konnte nicht verarbeitet werden."));
+            }
+            return ResponseEntity.status(errorResponse.getStatusCode())
+                    .headers(errorResponse.getHeaders())
+                    .body(body);
         }
-        return internalError(exception);
+        return ResponseEntity.internalServerError().body(internalError(exception));
     }
 
     private static ProblemDetail internalError(Exception exception) {

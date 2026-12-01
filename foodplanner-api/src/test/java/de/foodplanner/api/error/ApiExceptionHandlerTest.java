@@ -13,19 +13,29 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpInputMessage;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
 import jakarta.validation.Path;
+
+import de.foodplanner.application.error.ResourceConflictException;
+import de.foodplanner.application.error.ResourceNotFoundException;
 
 /** Welche Verletzungen als 400 gelten und unter welchem Schlüssel sie stehen (§5, §5.1). */
 class ApiExceptionHandlerTest {
@@ -76,22 +86,22 @@ class ApiExceptionHandlerTest {
     @Test
     void resourceNotFoundIs404() {
         ProblemDetail problem = handler.resourceNotFound(
-                new ResourceNotFoundException("Rezept 42 existiert nicht."));
+                new ResourceNotFoundException("Produkt 42 gibt es nicht."));
 
         assertThat(problem.getStatus()).isEqualTo(404);
         assertThat(problem.getTitle()).isEqualTo("Ressource nicht gefunden");
-        assertThat(problem.getDetail()).isEqualTo("Rezept 42 existiert nicht.");
+        assertThat(problem.getDetail()).isEqualTo("Produkt 42 gibt es nicht.");
         assertThat(problem.getProperties()).isNullOrEmpty();
     }
 
     @Test
     void resourceConflictIs409() {
         ProblemDetail problem = handler.resourceConflict(
-                new ResourceConflictException("Rezept existiert bereits."));
+                new ResourceConflictException("Der Artikel hat keine Packungsgröße."));
 
         assertThat(problem.getStatus()).isEqualTo(409);
         assertThat(problem.getTitle()).isEqualTo("Konflikt mit bestehender Ressource");
-        assertThat(problem.getDetail()).isEqualTo("Rezept existiert bereits.");
+        assertThat(problem.getDetail()).isEqualTo("Der Artikel hat keine Packungsgröße.");
         assertThat(problem.getProperties()).isNullOrEmpty();
     }
 
@@ -107,10 +117,10 @@ class ApiExceptionHandlerTest {
 
     @Test
     void methodArgumentNotValidCollectsFieldAndGlobalErrors() {
-        BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(new Object(), "recipeRequest");
-        bindingResult.addError(new FieldError("recipeRequest", "title", "darf nicht leer sein"));
-        bindingResult.addError(new FieldError("recipeRequest", "title", "muss mindestens 3 Zeichen haben"));
-        bindingResult.addError(new ObjectError("recipeRequest", "Startdatum muss vor Enddatum liegen"));
+        BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(new Object(), "query");
+        bindingResult.addError(new FieldError("query", "title", "darf nicht leer sein"));
+        bindingResult.addError(new FieldError("query", "title", "muss mindestens 3 Zeichen haben"));
+        bindingResult.addError(new ObjectError("query", "Startdatum muss vor Enddatum liegen"));
 
         MethodArgumentNotValidException exception = new MethodArgumentNotValidException(
                 mock(MethodParameter.class), bindingResult);
@@ -119,7 +129,7 @@ class ApiExceptionHandlerTest {
 
         assertThat(problem.getStatus()).isEqualTo(400);
         assertThat(errors(problem)).containsExactly(
-                Map.entry("recipeRequest", "Startdatum muss vor Enddatum liegen"),
+                Map.entry("body", "Startdatum muss vor Enddatum liegen"),
                 Map.entry("title", "darf nicht leer sein; muss mindestens 3 Zeichen haben"));
     }
 
@@ -139,13 +149,22 @@ class ApiExceptionHandlerTest {
     @Test
     void typeMismatchIs400KeyedByParameterName() {
         MethodArgumentTypeMismatchException exception = new MethodArgumentTypeMismatchException(
-                "abc", Long.class, "recipeId", mock(MethodParameter.class),
+                "abc", Long.class, "productId", mock(MethodParameter.class),
                 new IllegalArgumentException("For input string: \"abc\""));
 
         ProblemDetail problem = handler.typeMismatch(exception);
 
         assertThat(problem.getStatus()).isEqualTo(400);
-        assertThat(errors(problem)).containsExactly(Map.entry("recipeId", "Ungültiger Wert."));
+        assertThat(errors(problem)).containsExactly(Map.entry("productId", "Ungültiger Wert."));
+    }
+
+    @Test
+    void missingParameterIs400KeyedByParameterName() {
+        ProblemDetail problem = handler.missingParameter(
+                new MissingServletRequestParameterException("q", "String"));
+
+        assertThat(problem.getStatus()).isEqualTo(400);
+        assertThat(errors(problem)).containsExactly(Map.entry("q", "Pflichtangabe fehlt."));
     }
 
     @Test
@@ -163,17 +182,61 @@ class ApiExceptionHandlerTest {
 
     @Test
     void unexpectedExceptionIs500WithoutInternals() {
-        ProblemDetail problem = handler.unexpected(new IllegalStateException("geheimes Detail"));
+        ResponseEntity<ProblemDetail> response = handler.unexpected(new IllegalStateException("geheimes Detail"));
 
-        assertThat(problem.getStatus()).isEqualTo(500);
-        assertThat(problem.getDetail()).doesNotContain("geheim");
+        assertThat(response.getStatusCode().value()).isEqualTo(500);
+        ProblemDetail body = Objects.requireNonNull(response.getBody());
+        assertThat(body.getTitle()).isEqualTo("Interner Fehler");
+        assertThat(body.getDetail()).doesNotContain("geheim");
     }
 
     @Test
-    void springErrorResponseKeepsItsStatus() {
-        ProblemDetail problem = handler.unexpected(new HttpRequestMethodNotSupportedException("POST"));
+    void wrongMethodKeepsStatusAndAllowHeaderWithGermanText() {
+        ResponseEntity<ProblemDetail> response = handler.unexpected(
+                new HttpRequestMethodNotSupportedException("POST", List.of("GET")));
 
-        assertThat(problem.getStatus()).isEqualTo(405);
+        assertThat(response.getStatusCode().value()).isEqualTo(405);
+        assertThat(response.getHeaders().getAllow()).containsExactly(HttpMethod.GET);
+        ProblemDetail body = Objects.requireNonNull(response.getBody());
+        assertThat(body.getTitle()).isEqualTo("Methode nicht erlaubt");
+        assertThat(body.getDetail()).doesNotContain("not supported");
+    }
+
+    @Test
+    void unsupportedMediaTypeKeepsStatusAndAcceptHeaderWithGermanText() {
+        ResponseEntity<ProblemDetail> response = handler.unexpected(
+                new HttpMediaTypeNotSupportedException(MediaType.TEXT_PLAIN, List.of(MediaType.APPLICATION_JSON)));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(415);
+        assertThat(response.getHeaders().getAccept()).containsExactly(MediaType.APPLICATION_JSON);
+        assertThat(Objects.requireNonNull(response.getBody()).getTitle()).isEqualTo("Format nicht unterstützt");
+    }
+
+    @Test
+    void ownTitleOfAnErrorResponseIsKept() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Produkt 42 gibt es nicht.");
+        problem.setTitle("Produkt nicht gefunden");
+
+        ResponseEntity<ProblemDetail> response = handler.unexpected(
+                new ErrorResponseException(HttpStatus.NOT_FOUND, problem, null));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(404);
+        ProblemDetail body = Objects.requireNonNull(response.getBody());
+        assertThat(body.getTitle()).isEqualTo("Produkt nicht gefunden");
+        assertThat(body.getDetail()).isEqualTo("Produkt 42 gibt es nicht.");
+    }
+
+    @Test
+    void springDefaultNotFoundGetsGermanText() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "No static resource x.");
+        problem.setTitle("Not Found");
+
+        ResponseEntity<ProblemDetail> response = handler.unexpected(
+                new ErrorResponseException(HttpStatus.NOT_FOUND, problem, null));
+
+        ProblemDetail body = Objects.requireNonNull(response.getBody());
+        assertThat(body.getTitle()).isEqualTo("Nicht gefunden");
+        assertThat(body.getDetail()).isEqualTo("Diese Adresse gibt es nicht.");
     }
 
     @SuppressWarnings("unchecked")
