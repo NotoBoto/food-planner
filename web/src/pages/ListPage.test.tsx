@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -170,6 +170,21 @@ describe('ListPage', () => {
     await userEvent.clear(protein)
     await userEvent.clear(screen.getByLabelText('Budget (€)'))
     expect(stored().goals).toBeNull()
+  })
+
+  it('zieht die Zielfelder nach, wenn ein anderer Tab die Ziele ändert', async () => {
+    const goals = { protein: 120, fat: null, carbs: null, kcal: null, budgetCents: null }
+    seed([milk], goals)
+    renderRoute('/list')
+    expect(await screen.findByLabelText('Eiweiß (g)')).toHaveValue('120')
+
+    // Der andere Tab schreibt in den localStorage, dieser Tab bekommt ein storage-Ereignis.
+    writeList({ version: 1, items: [milk], goals: { ...goals, protein: 80 } })
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }))
+    })
+
+    expect(await screen.findByDisplayValue('80')).toBe(screen.getByLabelText('Eiweiß (g)'))
   })
 
   it('zeigt Produkte, die den Katalog verlassen haben, mit Namen und eigenem Entfernen', async () => {

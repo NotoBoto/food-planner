@@ -58,6 +58,16 @@ function GoalField({ label, isBudget, value, percent, onChange }: GoalFieldProps
   const [text, setText] = useState(() => toText(value, isBudget))
   const invalid = parseGoal(text, isBudget) === undefined
 
+  // Ändert sich das Ziel von außen (anderer Tab), das Feld nachziehen. Die eigene Eingabe, etwa
+  // „40,“ beim Tippen von „40,5“, bleibt dabei stehen.
+  const [syncedValue, setSyncedValue] = useState(value)
+  if (value !== syncedValue) {
+    setSyncedValue(value)
+    if (parseGoal(text, isBudget) !== value) {
+      setText(toText(value, isBudget))
+    }
+  }
+
   function edit(next: string) {
     setText(next)
     const parsed = parseGoal(next, isBudget)

@@ -50,6 +50,11 @@ describe('Speicherung der Liste', () => {
     })
   })
 
+  it('lehnt ein Produkt ab, das zweimal vorkommt', () => {
+    const twice = { ...list, items: [list.items[0], { ...list.items[0], quantity: 1 }] }
+    expect(parseStoredList(JSON.stringify(twice))).toEqual({ ok: false, reason: 'invalid' })
+  })
+
   it('lehnt Werte außerhalb der Grenzen und kaputtes JSON ab', () => {
     const tooMany = { ...list, items: [{ ...list.items[0], quantity: 1001 }] }
     const zeroGoal = { ...list, goals: { ...list.goals!, kcal: 0 } }
