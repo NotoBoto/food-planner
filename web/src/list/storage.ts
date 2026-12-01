@@ -35,7 +35,14 @@ const goalsSchema = z.object({
 
 const listSchema = z.object({
   version: z.literal(1),
-  items: z.array(itemSchema).max(MAX_ITEMS),
+  items: z
+    .array(itemSchema)
+    .max(MAX_ITEMS)
+    // Wie der Server: Jedes Produkt steht höchstens einmal auf der Liste.
+    .refine(
+      (items) => new Set(items.map((item) => item.productKey)).size === items.length,
+      'jeder productKey darf nur einmal vorkommen',
+    ),
   goals: goalsSchema.nullable(),
 })
 
