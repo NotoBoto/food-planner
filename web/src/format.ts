@@ -21,6 +21,14 @@ export function formatPrice(cents: number): string {
   return euro.format(cents / 100)
 }
 
+/** Preisänderung seit dem Hinzufügen: „0,10 € teurer“ oder „0,10 € günstiger“, ohne Änderung leer */
+export function formatPriceChange(cents: number): string {
+  if (cents === 0) {
+    return ''
+  }
+  return `${formatPrice(Math.abs(cents))} ${cents > 0 ? 'teurer' : 'günstiger'}`
+}
+
 /** Kilo- bzw. Literpreis: „1,78 €/kg“ oder „0,99 €/l“ */
 export function formatPricePerUnit(cents: number, unit: string): string {
   return `${formatPrice(cents)}/${isMl(unit) ? 'l' : 'kg'}`

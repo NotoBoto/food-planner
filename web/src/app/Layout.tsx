@@ -1,6 +1,9 @@
 import { NavLink, Outlet } from 'react-router'
+import { useShoppingList } from '../list/store'
 
 export function Layout() {
+  const { list } = useShoppingList()
+
   return (
     <div className="min-h-screen">
       <header className="border-b border-line bg-panel">
@@ -13,7 +16,7 @@ export function Layout() {
               Suche
             </NavLink>
             <NavLink to="/list" className={linkClass}>
-              Einkaufsliste
+              Einkaufsliste{list.items.length > 0 && ` (${list.items.length})`}
             </NavLink>
           </nav>
           {/* Kein Link zum Admin: die Seite ist nur direkt über /admin erreichbar. */}

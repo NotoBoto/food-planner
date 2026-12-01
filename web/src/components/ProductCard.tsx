@@ -12,9 +12,13 @@ import {
 type Props = {
   product: ProductSummary
   onAdd: (product: ProductSummary) => void
+  /** Ausgegraut, wenn die Liste voll ist oder schon 1000 Stück davon draufstehen */
+  canAdd: boolean
+  /** Wie viele Packungen schon auf der Liste stehen, 0 = keine */
+  onList: number
 }
 
-export function ProductCard({ product, onAdd }: Props) {
+export function ProductCard({ product, onAdd, canAdd, onList }: Props) {
   const hasNutrients = product.protein100g !== null && product.kcal100g !== null
   const details = [product.brand, formatPackage(product.packageGrams, product.unit)]
     .filter(Boolean)
@@ -52,14 +56,21 @@ export function ProductCard({ product, onAdd }: Props) {
         )}
       </p>
 
-      <button
-        type="button"
-        onClick={() => onAdd(product)}
-        aria-label={`${product.name} zur Liste hinzufügen`}
-        className="relative z-10 mt-4 self-end rounded-md border border-line-strong px-3 py-1 text-lg leading-none hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        +
-      </button>
+      {/* Bestätigung beim Hinzufügen: Die Zahl bleibt stehen, solange das Produkt auf der Liste ist. */}
+      <div className="mt-4 flex items-center justify-end gap-3">
+        {onList > 0 && (
+          <span className="text-sm text-accent tabular-nums">{onList} auf der Liste</span>
+        )}
+        <button
+          type="button"
+          onClick={() => onAdd(product)}
+          disabled={!canAdd}
+          aria-label={`${product.name} zur Liste hinzufügen`}
+          className="relative z-10 rounded-md border border-line-strong px-3 py-1 text-lg leading-none hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          +
+        </button>
+      </div>
     </article>
   )
 }
