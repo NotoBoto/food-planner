@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import de.foodplanner.application.PriceScraper.ScrapeReport;
+import de.foodplanner.application.PriceScraper.SnapshotReport;
 import de.foodplanner.application.ScrapedPage;
 import de.foodplanner.application.ScrapedPageRepository;
 import de.foodplanner.domain.RawProduct;
@@ -29,6 +30,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -157,7 +162,9 @@ class AldiPriceScraperTest {
                 new ScrapeReport(2, 1, 0, 1));
 
         assertThat(scraper.scrapeFromLatestSnapshot()).isEqualTo(
-                new ScrapeReport(2, 1, 0, 1));
+                new SnapshotReport(
+                        "aldi-prices-20260101T000000.000000000Z.json.gz",
+                        "2026-01-01T00:00:00Z", 1));
 
         server.verify(0, getRequestedFor(anyUrl()));
         assertThat(pages).containsKey(productUrl);
@@ -295,6 +302,87 @@ class AldiPriceScraperTest {
     }
 
     @Test
+    void firstProductFailureCancelsRequestsWaitingInTheGate() throws IOException {
+        CountDownLatch gateWaitStarted = new CountDownLatch(1);
+        RequestGate slowGate = new RequestGate(clock, duration -> {
+            if (Thread.currentThread().isVirtual()) {
+                gateWaitStarted.countDown();
+            }
+            Thread.sleep(duration.toMillis());
+        }, Duration.ofMillis(50));
+        scraper = createScraper(100, slowGate);
+        stubFor(get(urlEqualTo("/robots.txt")).willReturn(aResponse().withStatus(404)));
+        stubFor(get(urlEqualTo("/sitemap_products.xml")).willReturn(aResponse()
+                .withBody("""
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                          <url><loc>%s/product/1</loc></url>
+                          <url><loc>%s/product/2</loc></url>
+                          <url><loc>%s/product/3</loc></url>
+                          <url><loc>%s/product/4</loc></url>
+                          <url><loc>%s/product/5</loc></url>
+                        </urlset>
+                        """.formatted(server.baseUrl(), server.baseUrl(), server.baseUrl(),
+                        server.baseUrl(), server.baseUrl()))));
+        stubFor(get(urlEqualTo("/product/1")).willReturn(aResponse().withStatus(403)));
+        for (int product = 2; product <= 5; product++) {
+            stubFor(get(urlEqualTo("/product/" + product)).willReturn(aResponse().withBody("ok")));
+        }
+        snapshots.write(List.of(new AldiPriceSnapshotStore.SnapshotPage(
+                        server.baseUrl() + "/product/5", null, "2026-01-01T00:00:00Z", "previous")),
+                List.of(server.baseUrl() + "/product/5"), new ScrapeReport(1, 1, 0, 0));
+
+        assertThatThrownBy(() -> scraper.scrape(true)).hasMessageContaining("HTTP 403");
+
+        assertThat(gateWaitStarted.getCount()).isZero();
+        server.verify(0, getRequestedFor(urlEqualTo("/product/5")));
+        assertThat(snapshots.readLatest().pages())
+                .extracting(AldiPriceSnapshotStore.SnapshotPage::url)
+                .contains(server.baseUrl() + "/product/5");
+    }
+
+    @Test
+    void interruptionCancelsPendingRequestsAndStillWritesSnapshot() throws Exception {
+        CountDownLatch gateWaitStarted = new CountDownLatch(1);
+        RequestGate slowGate = new RequestGate(clock, duration -> {
+            if (Thread.currentThread().isVirtual()) {
+                gateWaitStarted.countDown();
+            }
+            Thread.sleep(duration.toMillis());
+        }, Duration.ofSeconds(2));
+        scraper = createScraper(100, slowGate);
+        stubFor(get(urlEqualTo("/robots.txt")).willReturn(aResponse().withStatus(404)));
+        stubFor(get(urlEqualTo("/sitemap_products.xml")).willReturn(aResponse()
+                .withBody("""
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                          <url><loc>%s/product/1</loc></url>
+                          <url><loc>%s/product/2</loc></url>
+                        </urlset>
+                        """.formatted(server.baseUrl(), server.baseUrl()))));
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        AtomicBoolean interruptRestored = new AtomicBoolean();
+        Thread scrapeThread = Thread.ofPlatform().start(() -> {
+            try {
+                scraper.scrape(true);
+            } catch (Throwable exception) {
+                failure.set(exception);
+                interruptRestored.set(Thread.currentThread().isInterrupted());
+            }
+        });
+
+        assertThat(gateWaitStarted.await(5, TimeUnit.SECONDS)).isTrue();
+        scrapeThread.interrupt();
+        scrapeThread.join(5000);
+
+        assertThat(scrapeThread.isAlive()).isFalse();
+        assertThat(failure.get()).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("unterbrochen");
+        assertThat(interruptRestored).isTrue();
+        assertThat(snapshots.readLatest().sitemapUrls()).contains(server.baseUrl() + "/product/1");
+    }
+
+    @Test
     void fullFetchLoadsUnchangedPagesAgain() {
         stubFor(get(urlEqualTo("/robots.txt")).willReturn(aResponse()
                 .withBody("User-agent: *\nAllow: /\n")));
@@ -335,9 +423,13 @@ class AldiPriceScraperTest {
     }
 
     private AldiPriceScraper createScraper(int maxProducts) {
+        return createScraper(maxProducts, gate);
+    }
+
+    private AldiPriceScraper createScraper(int maxProducts, RequestGate requestGate) {
         ScrapeProperties properties = new ScrapeProperties(
                 maxProducts, 4, 0, server.baseUrl(), "/sitemap_products.xml");
-        HttpRequester requester = new HttpRequester(http, clock, duration -> { }, gate, properties);
+        HttpRequester requester = new HttpRequester(http, clock, duration -> { }, requestGate, properties);
         return new AldiPriceScraper(requester, pageRepository, properties, clock, http, snapshots);
     }
 

@@ -29,7 +29,8 @@ public class AldiScrapeCommand implements Runnable {
                     report.considered(), report.fetched(), report.skipped(), report.failed());
             return;
         }
-        PriceScraper.ScrapeReport report = scraper.scrapeFromLatestSnapshot();
-        System.out.printf("Aldi-Snapshot: %d Seiten eingelesen, keine Netzwerkanfrage%n", report.fetched());
+        PriceScraper.SnapshotReport report = scraper.scrapeFromLatestSnapshot();
+        System.out.printf("Aldi-Snapshot %s (%s): %d Seiten eingelesen, keine Netzwerkanfrage%n",
+                report.fileName(), report.generatedAt(), report.pagesRead());
     }
 }

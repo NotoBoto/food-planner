@@ -82,10 +82,14 @@ public class AldiPriceSnapshotStore {
     }
 
     public Snapshot readLatest() {
-        return readLatestIfPresent().orElseThrow(this::missingSnapshot);
+        return readLatestSnapshot().snapshot();
     }
 
-    public Optional<Snapshot> readLatestIfPresent() {
+    public StoredSnapshot readLatestSnapshot() {
+        return readLatestSnapshotIfPresent().orElseThrow(this::missingSnapshot);
+    }
+
+    public Optional<StoredSnapshot> readLatestSnapshotIfPresent() {
         if (!Files.isDirectory(directory)) {
             return Optional.empty();
         }
@@ -97,7 +101,8 @@ public class AldiPriceSnapshotStore {
                 return Optional.empty();
             }
             try (InputStream input = openSnapshot(latest.get())) {
-                return Optional.of(mapper.readValue(input, Snapshot.class));
+                return Optional.of(new StoredSnapshot(latest.get().getFileName().toString(),
+                        mapper.readValue(input, Snapshot.class)));
             }
         } catch (IOException exception) {
             throw new UncheckedIOException("Aldi-Snapshot konnte nicht gelesen werden: "
@@ -152,6 +157,9 @@ public class AldiPriceSnapshotStore {
             pages = List.copyOf(pages);
             sitemapUrls = List.copyOf(sitemapUrls);
         }
+    }
+
+    public record StoredSnapshot(String fileName, Snapshot snapshot) {
     }
 
     public record SnapshotPage(String url, String lastModified, String fetchedAt, String html) {
