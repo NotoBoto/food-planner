@@ -13,14 +13,16 @@ import {
   formatPricePerUnit,
   per100,
 } from '../format'
+import { MAX_ITEMS, MAX_QUANTITY } from '../limits'
 import { canAddToList, changeList, useShoppingList } from '../list/store'
-import { NotFoundPage } from './NotFoundPage'
 
 // Dieselbe Seite für den Klick aus der Suche, aus der Liste und für einen direkten Link.
 export function ProductPage() {
-  // Aus Adresse /product/42 wird id = 42
-  const id = Number(useParams().id)
-  const valid = Number.isInteger(id) && id > 0
+  // Aus Adresse /product/42 wird id = 42. Nur Ziffern ohne führende Null und nur so groß,
+  // dass JavaScript die Zahl exakt kennt. Sonst würde z. B. 1e3 zu 1000 oder eine riesige ID gerundet.
+  const param = useParams().id ?? ''
+  const id = Number(param)
+  const valid = /^[1-9]\d*$/.test(param) && Number.isSafeInteger(id)
 
   const product = useQuery({
     queryKey: ['product', id],
@@ -28,11 +30,8 @@ export function ProductPage() {
     enabled: valid,
   })
 
-  // Ungültige Produkt-ID leitet auf die 404-Seite weiter
-  if (!valid) {
-    return <NotFoundPage />
-  }
-  if (product.error instanceof ApiError && product.error.status === 404) {
+  // Eine kaputte Produktadresse sieht genauso aus wie ein Produkt, das es nicht gibt.
+  if (!valid || (product.error instanceof ApiError && product.error.status === 404)) {
     return <ProductNotFound />
   }
   if (product.error) {
@@ -82,6 +81,8 @@ function AddToList({ product }: { product: ProductDetail }) {
     listState.list.items.find((item) => item.productKey === product.productKey)?.quantity ?? 0
   // Ohne aktuellen Preis lässt sich nichts hinzufügen, die Liste speichert den Preis mit.
   const canAdd = priceCents !== null && canAddToList(listState, product.productKey)
+  // Warum der Button grau ist. Ohne Preis steht der Grund schon beim Preis.
+  const showReason = priceCents !== null && !canAdd
 
   function add() {
     if (priceCents !== null) {
@@ -108,6 +109,23 @@ function AddToList({ product }: { product: ProductDetail }) {
         <Link to="/list" className="text-sm text-accent underline tabular-nums">
           {onList} auf der Liste
         </Link>
+      )}
+      {showReason && (
+        <p className="max-w-xs text-sm text-ink-muted sm:text-right">
+          {listState.rejected ? (
+            <>
+              Die gespeicherte Einkaufsliste konnte nicht geladen werden, mehr dazu auf der{' '}
+              <Link to="/list" className="text-accent underline">
+                Einkaufsliste
+              </Link>
+              .
+            </>
+          ) : onList > 0 ? (
+            `Höchstens ${MAX_QUANTITY} Packungen.`
+          ) : (
+            `Die Liste ist voll (${MAX_ITEMS} Produkte).`
+          )}
+        </p>
       )}
     </div>
   )
@@ -198,7 +216,8 @@ function Sources({ product }: { product: ProductDetail }) {
   if (product.offCode) facts.push(['EAN', product.offCode])
   if (product.aldiDepartment) facts.push(['Abteilung bei Aldi', product.aldiDepartment])
 
-  if (facts.length === 0 && !product.aldiUrl && !product.offUrl) {
+  const hasLinks = Boolean(product.aldiUrl || product.offUrl)
+  if (facts.length === 0 && !hasLinks) {
     return null
   }
   return (
@@ -213,12 +232,14 @@ function Sources({ product }: { product: ProductDetail }) {
           ))}
         </dl>
       )}
-      <p className="mt-3 flex gap-6">
-        {product.aldiUrl && <ExternalLink href={product.aldiUrl}>Bei Aldi ansehen</ExternalLink>}
-        {product.offUrl && (
-          <ExternalLink href={product.offUrl}>Bei Open Food Facts ansehen</ExternalLink>
-        )}
-      </p>
+      {hasLinks && (
+        <p className="mt-3 flex gap-6">
+          {product.aldiUrl && <ExternalLink href={product.aldiUrl}>Bei Aldi ansehen</ExternalLink>}
+          {product.offUrl && (
+            <ExternalLink href={product.offUrl}>Bei Open Food Facts ansehen</ExternalLink>
+          )}
+        </p>
+      )}
     </div>
   )
 }

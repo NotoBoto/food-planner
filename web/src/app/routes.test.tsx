@@ -13,13 +13,8 @@ describe('Routing', () => {
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
   })
 
-  it.each(['/gibt-es-nicht', '/product/abc', '/product/0'])(
-    'zeigt „Seite nicht gefunden“ für %s',
-    async (path) => {
-      renderRoute(path)
-      expect(
-        await screen.findByRole('heading', { name: 'Seite nicht gefunden' }),
-      ).toBeInTheDocument()
-    },
-  )
+  it('zeigt „Seite nicht gefunden“ für eine unbekannte Adresse', async () => {
+    renderRoute('/gibt-es-nicht')
+    expect(await screen.findByRole('heading', { name: 'Seite nicht gefunden' })).toBeInTheDocument()
+  })
 })
