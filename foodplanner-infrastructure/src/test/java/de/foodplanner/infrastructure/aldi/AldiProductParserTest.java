@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import de.foodplanner.domain.RawProduct;
 import de.foodplanner.domain.ScrapedRowValidator;
+import de.foodplanner.domain.product.Unit;
 
 class AldiProductParserTest {
 
@@ -76,6 +77,57 @@ class AldiProductParserTest {
         String html = fixture("aldi_product.html").replace("34,9 g", "34,9abc");
 
         assertThat(parser.parse(html, "x").orElseThrow().nutrition()).isNull();
+    }
+
+    // --- Einheit und Packungsgröße (#10) ---
+
+    @Test
+    void per100mlBasisAndLitrePricePairGiveMl() throws Exception {
+        RawProduct product = parser.parse(fixture("aldi_drink_100ml.html"), "x").orElseThrow();
+
+        assertThat(product.unit()).isEqualTo(Unit.ML);
+        assertThat(product.nutrition()).isNotNull();
+        assertThat(product.packageGrams()).isEqualTo(1500); // 1,05 € bei 0,70 €/1 l
+    }
+
+    @Test
+    void litrePricePairGivesMlWithoutNutritionTable() throws Exception {
+        RawProduct product = parser.parse(fixture("aldi_juice_no_nutrition.html"), "x").orElseThrow();
+
+        assertThat(product.nutrition()).isNull();
+        assertThat(product.unit()).isEqualTo(Unit.ML);
+        assertThat(product.packageGrams()).isEqualTo(1000); // nur das Preispaar kennt die Größe
+    }
+
+    @Test
+    void per100gWithoutPricePairGivesGramsFromName() throws Exception {
+        RawProduct product = parser.parse(fixture("aldi_product.html"), "x").orElseThrow();
+
+        assertThat(product.unit()).isEqualTo(Unit.G);
+        assertThat(product.packageGrams()).isEqualTo(400); // "Nuss-Nougat-Creme 400 g"
+    }
+
+    @Test
+    void sellingSizeIsUsedWhenPricePairIsMissing() throws Exception {
+        String html = fixture("aldi_drink_100ml.html")
+                .replace("\"comparison\": 13, \"comparisonDisplay\": 14", "\"comparison\": null, \"comparisonDisplay\": null")
+                .replace("\"1,5 l\", {\"amount\"", "\"2 l\", {\"amount\"");
+
+        RawProduct product = parser.parse(html, "x").orElseThrow();
+
+        assertThat(product.packageGrams()).isEqualTo(2000); // sellingSize "2 l" vor Name "1,5 l"
+        assertThat(product.unit()).isEqualTo(Unit.ML); // Basis pro 100 ml reicht
+    }
+
+    @Test
+    void noSizeAnywhereLeavesPackageGramsEmpty() throws Exception {
+        String html = fixture("aldi_juice_no_nutrition.html")
+                .replace("\"comparison\": 10, \"comparisonDisplay\": 12", "\"comparison\": null, \"comparisonDisplay\": null");
+
+        RawProduct product = parser.parse(html, "x").orElseThrow();
+
+        assertThat(product.packageGrams()).isNull();
+        assertThat(product.unit()).isEqualTo(Unit.G);
     }
 
     @Test

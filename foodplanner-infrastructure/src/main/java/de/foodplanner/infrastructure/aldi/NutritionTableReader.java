@@ -36,6 +36,23 @@ public final class NutritionTableReader {
         return Optional.empty();
     }
 
+    /**
+     * Die erste angegebene Nährwertbasis wie {@code pro 100 ml}, auch wenn die Tabelle selbst nicht verwertbar ist.
+     * Sie bestimmt die Einheit mit (§6.1).
+     */
+    public static Optional<String> basis(JsonNode product) {
+        if (product == null) {
+            return Optional.empty();
+        }
+        for (JsonNode information : product.path("multiInformations")) {
+            String basis = information.path("nutritionalValueBasisDisplay").asText("").strip();
+            if (!basis.isEmpty()) {
+                return Optional.of(basis);
+            }
+        }
+        return Optional.empty();
+    }
+
     private static Optional<Per100g> readInformation(JsonNode information) {
         String basis = information.path("nutritionalValueBasisDisplay").asText("")
                 .strip().toLowerCase(Locale.ROOT);
