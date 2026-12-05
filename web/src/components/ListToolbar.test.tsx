@@ -139,6 +139,20 @@ describe('Import', () => {
     expect(stored()).toEqual(current)
   })
 
+  it('behandelt eine Liste nur mit Zielen als nicht leer', async () => {
+    const onlyGoals: ShoppingList = { version: 1, items: [], goals: fileList.goals }
+    seed(onlyGoals)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
+    renderRoute('/list')
+
+    expect(await screen.findByRole('button', { name: 'Exportieren' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Drucken' })).toBeDisabled()
+
+    await importText(JSON.stringify(fileList))
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(stored()).toEqual(onlyGoals)
+  })
+
   it('prüft die Schlüssel und zeigt unbekannte unter „Nicht mehr im Katalog“', async () => {
     const batchKeys: string[][] = []
     server.use(
@@ -196,5 +210,15 @@ describe('Drucken', () => {
     // Die Liste selbst und die Summe bleiben
     expect(hiddenInPrint(screen.getByRole('region', { name: 'Kassenbon' }))).toBe(false)
     expect(hiddenInPrint(screen.getByText('Summe'))).toBe(false)
+  })
+
+  it('setzt im Druck die Menge vor den Namen', async () => {
+    seed(fileList)
+    renderRoute('/list')
+    await screen.findByText('Summe')
+
+    // Am Bildschirm versteckt (hidden), nur im Druck sichtbar (print:inline)
+    const quantity = screen.getByText('2 ×')
+    expect(quantity).toHaveClass('hidden', 'print:inline')
   })
 })

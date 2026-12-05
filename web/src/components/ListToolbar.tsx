@@ -9,7 +9,10 @@ type Message = { kind: 'ok' | 'error'; text: string }
 export function ListToolbar({ list }: { list: ShoppingList }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState<Message | null>(null)
-  const isEmpty = list.items.length === 0
+  // Ziele zählen mit: Eine Liste nur mit Zielen lässt sich exportieren und wird nicht ohne Rückfrage
+  // ersetzt. Drucken ohne Produkte ergibt dagegen keinen Sinn.
+  const hasItems = list.items.length > 0
+  const isEmpty = !hasItems && list.goals === null
 
   async function importFile(file: File) {
     const result = await readListFile(file)
@@ -53,7 +56,7 @@ export function ListToolbar({ list }: { list: ShoppingList }) {
         <button
           type="button"
           onClick={() => window.print()}
-          disabled={isEmpty}
+          disabled={!hasItems}
           className={buttonClass}
         >
           Drucken
