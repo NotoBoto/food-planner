@@ -67,6 +67,7 @@
                 <configuration>
                     <!-- Das Hauptartefakt bleibt ein normales Jar, damit architecture-tests die Klassen lesen kann. -->
                     <classifier>exec</classifier>
+                    <workingDirectory>${maven.multiModuleProjectDirectory}</workingDirectory>
                 </configuration>
             </plugin>
         </plugins>

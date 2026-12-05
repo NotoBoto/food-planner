@@ -9,12 +9,18 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -38,14 +44,17 @@ public class AldiPriceScraper implements PriceScraper {
     private final ScrapeProperties properties;
     private final Clock clock;
     private final HttpProperties httpProperties;
+    private final AldiPriceSnapshotStore snapshots;
 
     public AldiPriceScraper(HttpRequester requester, ScrapedPageRepository pages,
-            ScrapeProperties properties, Clock clock, HttpProperties httpProperties) {
+            ScrapeProperties properties, Clock clock, HttpProperties httpProperties,
+            AldiPriceSnapshotStore snapshots) {
         this.requester = requester;
         this.pages = pages;
         this.properties = properties;
         this.clock = clock;
         this.httpProperties = httpProperties;
+        this.snapshots = snapshots;
     }
 
     @Override
@@ -58,9 +67,27 @@ public class AldiPriceScraper implements PriceScraper {
             ensureAllowed(rules, sitemapUri);
             HttpResponse<String> sitemapResponse = requester.get(sitemapUri);
             requireSuccess(sitemapUri, sitemapResponse);
-            List<SiteMapURL> entries = readEntries(sitemapUri, sitemapResponse.body()).stream()
+            List<SiteMapURL> sitemapEntries = List.copyOf(readEntries(sitemapUri, sitemapResponse.body()));
+            List<String> sitemapUrls = sitemapEntries.stream()
+                    .map(entry -> entry.getUrl().toString())
+                    .toList();
+            List<SiteMapURL> entries = sitemapEntries.stream()
                     .limit(properties.aldiMaxProducts())
                     .toList();
+            Optional<AldiPriceSnapshotStore.StoredSnapshot> previousSnapshot =
+                    snapshots.readLatestSnapshotIfPresent();
+            Map<String, AldiPriceSnapshotStore.SnapshotPage> previousPages = new LinkedHashMap<>();
+            previousSnapshot.map(AldiPriceSnapshotStore.StoredSnapshot::snapshot).ifPresent(snapshot -> snapshot.pages()
+                    .forEach(page -> previousPages.put(page.url(), page)));
+            Set<String> consideredUrls = entries.stream()
+                    .map(entry -> entry.getUrl().toString())
+                    .collect(Collectors.toSet());
+            Map<String, AldiPriceSnapshotStore.SnapshotPage> snapshotPages = new LinkedHashMap<>();
+            previousPages.forEach((url, page) -> {
+                if (consideredUrls.contains(url)) {
+                    snapshotPages.put(url, page);
+                }
+            });
             int skipped = 0;
             List<FetchEntry> toFetch = new ArrayList<>();
             for (SiteMapURL entry : entries) {
@@ -69,8 +96,13 @@ public class AldiPriceScraper implements PriceScraper {
                 Instant lastModified = entry.getLastModified() == null
                         ? null : entry.getLastModified().toInstant();
                 if (!full && pages.findByUrl(productUri)
-                        .map(previous -> lastModified != null
-                                && Objects.equals(previous.lastModified(), lastModified))
+                        .map(previous -> {
+                            AldiPriceSnapshotStore.SnapshotPage snapshotPage =
+                                    snapshotPages.get(productUri.toString());
+                            return snapshotPage != null && lastModified != null
+                                    && Objects.equals(snapshotPage.lastModified(), lastModified.toString())
+                                    && Objects.equals(previous.lastModified(), lastModified);
+                        })
                         .orElse(false)) {
                     skipped++;
                     continue;
@@ -79,24 +111,56 @@ public class AldiPriceScraper implements PriceScraper {
             }
             int fetched = 0;
             int failed = 0;
+            ExecutionException fetchFailure = null;
+            InterruptedException fetchInterruption = null;
             try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-                List<Future<Boolean>> futures = toFetch.stream()
-                        .map(entry -> executor.submit((Callable<Boolean>) () -> {
-                            return fetchAndSave(entry);
+                List<Future<AldiPriceSnapshotStore.SnapshotPage>> futures = toFetch.stream()
+                        .map(entry -> executor.submit((Callable<AldiPriceSnapshotStore.SnapshotPage>) () -> {
+                            return fetchAndSave(entry, snapshotPages);
                         }))
                         .toList();
-                try {
-                    for (Future<Boolean> future : futures) {
-                        if (future.get()) {
-                            fetched++;
-                        } else {
-                            failed++;
+                for (int index = 0; index < futures.size(); index++) {
+                    AldiPriceSnapshotStore.SnapshotPage page = null;
+                    boolean taskFailed = false;
+                    try {
+                        page = futures.get(index).get();
+                    } catch (InterruptedException exception) {
+                        fetchInterruption = exception;
+                        cancelRemaining(futures);
+                        break;
+                    } catch (ExecutionException exception) {
+                        failed++;
+                        taskFailed = true;
+                        if (fetchFailure == null) {
+                            fetchFailure = exception;
+                            cancelRemaining(futures);
+                        }
+                    } catch (CancellationException exception) {
+                        failed++;
+                        taskFailed = true;
+                    }
+                    if (taskFailed) {
+                        continue;
+                    }
+                    if (page != null) {
+                        fetched++;
+                    } else {
+                        failed++;
+                        synchronized (snapshotPages) {
+                            snapshotPages.remove(toFetch.get(index).url().toString());
                         }
                     }
-                } catch (ExecutionException exception) {
-                    futures.forEach(future -> future.cancel(true));
-                    throw exception;
                 }
+            } finally {
+                snapshots.write(List.copyOf(snapshotPages.values()), sitemapUrls,
+                        new ScrapeReport(entries.size(), fetched, skipped, failed));
+            }
+            if (fetchInterruption != null) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Aldi-Abruf wurde unterbrochen", fetchInterruption);
+            }
+            if (fetchFailure != null) {
+                throw fetchFailure;
             }
             return new ScrapeReport(entries.size(), fetched, skipped, failed);
         } catch (ExecutionException exception) {
@@ -119,14 +183,41 @@ public class AldiPriceScraper implements PriceScraper {
         }
     }
 
-    private boolean fetchAndSave(FetchEntry entry) throws IOException, InterruptedException {
+    @Override
+    public PriceScraper.SnapshotReport scrapeFromLatestSnapshot() {
+        AldiPriceSnapshotStore.StoredSnapshot storedSnapshot = snapshots.readLatestSnapshot();
+        AldiPriceSnapshotStore.Snapshot snapshot = storedSnapshot.snapshot();
+        for (AldiPriceSnapshotStore.SnapshotPage page : snapshot.pages()) {
+            pages.save(new ScrapedPage(URI.create(page.url()),
+                    page.lastModified() == null ? null : Instant.parse(page.lastModified()),
+                    Instant.parse(page.fetchedAt())));
+        }
+        return new PriceScraper.SnapshotReport(storedSnapshot.fileName(), snapshot.generatedAt(),
+                snapshot.pages().size());
+    }
+
+    private static void cancelRemaining(List<? extends Future<?>> futures) {
+        futures.forEach(future -> future.cancel(true));
+    }
+
+    private AldiPriceSnapshotStore.SnapshotPage fetchAndSave(
+            FetchEntry entry, Map<String, AldiPriceSnapshotStore.SnapshotPage> snapshotPages)
+            throws IOException, InterruptedException {
         HttpResponse<String> productResponse = requester.get(entry.url());
         if (productResponse.statusCode() == 404 || productResponse.statusCode() == 410) {
-            return false;
+            return null;
         }
         requireSuccess(entry.url(), productResponse);
-        pages.save(new ScrapedPage(entry.url(), entry.lastModified(), clock.instant()));
-        return true;
+        Instant fetchedAt = clock.instant();
+        AldiPriceSnapshotStore.SnapshotPage snapshotPage = new AldiPriceSnapshotStore.SnapshotPage(
+                entry.url().toString(),
+                entry.lastModified() == null ? null : entry.lastModified().toString(),
+                fetchedAt.toString(), productResponse.body());
+        synchronized (snapshotPages) {
+            snapshotPages.put(snapshotPage.url(), snapshotPage);
+        }
+        pages.save(new ScrapedPage(entry.url(), entry.lastModified(), fetchedAt));
+        return snapshotPage;
     }
 
     private record FetchEntry(URI url, Instant lastModified) {
