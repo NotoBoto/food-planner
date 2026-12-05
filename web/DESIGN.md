@@ -108,7 +108,7 @@ mit der Anzahl der Produkte. Einen Link zum Review gibt es nicht, die Seite ist 
 ### Produktdetail `/product/:id`
 
 - Oben Name, Marke und Kategorie, darunter Preis, Packungsgröße und Kilo- bzw. Literpreis, daneben
-  Menge und „Zur Liste hinzufügen“. Abweichend von der Skizze steht das oben, damit man dafür nicht
+  „Zur Liste hinzufügen“ und wie viel schon auf der Liste steht. Abweichend von der Skizze steht das oben, damit man dafür nicht
   scrollen muss.
 - Darunter Nährwerte pro 100 g bzw. 100 ml und Preisverlauf als Tabellen, auf dem Desktop
   nebeneinander. Ohne abgelösten Preis steht dort „Bisher keine Preisänderung“.

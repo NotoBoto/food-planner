@@ -123,6 +123,10 @@ export const defaultHandlers = [
   http.get('*/api/v1/catalog/info', () => HttpResponse.json(catalogInfo)),
   http.get('*/api/v1/categories', () => HttpResponse.json(['Frühstück', 'Milchprodukte'])),
   http.get('*/api/v1/products/search', () => HttpResponse.json(page([product()]))),
+  // Steht nach der Suche, sonst würde „search“ als ID gelesen.
+  http.get('*/api/v1/products/:id', ({ params }) =>
+    HttpResponse.json({ ...productDetail(`aldi:${params.id}`), id: Number(params.id) }),
+  ),
   http.post('*/api/v1/shopping-list/summary', async ({ request }) =>
     HttpResponse.json(summaryFor((await request.json()) as SummaryRequest)),
   ),

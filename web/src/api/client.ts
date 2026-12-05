@@ -13,16 +13,36 @@ export type GetPath = {
 export type GetResponse<P extends GetPath> =
   paths[P]['get']['responses'][200]['content']['application/json']
 
-/** Welche Query-Parameter der Pfad annimmt */
-export type GetQuery<P extends GetPath> = paths[P]['get']['parameters']['query']
+type GetParameters<P extends GetPath> = paths[P]['get']['parameters']
+
+/** Query- und Pfad-Parameter, z. B. { query: { q: 'milch' } } oder { path: { id: 42 } } */
+export type GetParams<P extends GetPath> = {
+  query?: GetParameters<P>['query']
+} & (GetParameters<P> extends {
+  path: infer Path
+}
+  ? { path: Path }
+  : unknown)
+
+// Hat der Pfad einen Platzhalter wie {id}, sind die Parameter Pflicht, sonst nicht.
+type GetArgs<P extends GetPath> =
+  GetParameters<P> extends { path: object } ? [params: GetParams<P>] : [params?: GetParams<P>]
 
 // Holt Daten von der API. Bei einem Fehler wird eine ApiError geworfen.
 export async function apiGet<P extends GetPath>(
   path: P,
-  query?: GetQuery<P>,
+  ...[params]: GetArgs<P>
 ): Promise<GetResponse<P>> {
+  const { query, path: pathValues } = (params ?? {}) as {
+    query?: Record<string, unknown>
+    path?: Record<string, string | number>
+  }
+  // {id} durch den Wert ersetzen: /api/v1/products/{id} → /api/v1/products/42
+  const filled = path.replace(/\{(\w+)\}/g, (_, key: string) =>
+    encodeURIComponent(String(pathValues?.[key])),
+  )
   // Volle Adresse, damit derselbe Code im Browser und in den Tests (Node) funktioniert.
-  const url = new URL(path, window.location.origin)
+  const url = new URL(filled, window.location.origin)
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null && value !== '') {
       url.searchParams.set(key, String(value))
