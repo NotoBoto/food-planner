@@ -621,9 +621,10 @@ ein Fehler. Die Werte sind konfigurierbar.
 Der Scraper liest zuerst `robots.txt` (crawler-commons,
 `SimpleRobotRulesParser`) und bricht den Lauf ab, wenn die Sitemap oder der
 Produktpfad verboten ist. Ohne `--fetch` liest er den neuesten committeten
-Snapshot aus `data/snapshots/aldi-prices-*.json`; mit `--fetch` durchläuft er
+Snapshot aus `data/snapshots/aldi-prices-*.json.gz`; mit `--fetch` durchläuft er
 `sitemap_products.xml` (crawler-commons, `SiteMapParser`) und lädt die
-Produktseiten selbst.
+Produktseiten selbst. Die Snapshots enthalten JSON im gzip-Format, damit auch
+der vollständige Produktseiten-Payload als committete Datei handhabbar bleibt.
 
 Der Abruf ist begrenzt und rücksichtsvoll:
 
