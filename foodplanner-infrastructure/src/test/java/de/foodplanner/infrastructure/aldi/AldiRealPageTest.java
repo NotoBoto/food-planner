@@ -38,7 +38,7 @@ class AldiRealPageTest {
      * notFood: ob ScrapedRowValidator die Zeile als NOT_FOOD markieren muss.
      */
     record Expected(String file, String name, long priceCents, String sku, Per100g nutrition, boolean notFood,
-            Integer packageGrams, Unit unit) {
+            String nutritionBasis, Integer packageGrams, Unit unit) {
         @Override
         public String toString() {
             return file;
@@ -54,19 +54,19 @@ class AldiRealPageTest {
                 new Expected("nusskati-nuss-nougat-creme.html",
                         "NUSSKATI Nuss-Nougat-Creme 400 g", 199L, "000000000000549987",
                         n("553", "6.5", "34.9", "51.2"), false,
-                        400, Unit.G), // Preispaar: 1,99 € bei 4,98 €/1 kg = 399,6 g
+                        "pro 100 g", 400, Unit.G), // Preispaar: 1,99 € bei 4,98 €/1 kg = 399,6 g
                 new Expected("milch-100ml.html",
                         "MILSANI Frische Vollmilch 3,5 % 1 l", 95L, "000000000330654001",
                         null, false,
-                        1000, Unit.ML), // kein Preispaar, keine sellingSize: "1 l" aus dem Namen; Basis "pro 1 ml"
+                        "pro 1 ml", 1000, Unit.ML), // kein Preispaar, keine sellingSize: "1 l" aus dem Namen
                 new Expected("ohne-naehrwerte.html",
                         "MEINE BACKWELT Butter-Laugenecke", 79L, "000000000000187148",
                         null, false,
-                        null, Unit.G), // keine Quelle
+                        null, null, Unit.G), // keine Quelle
                 new Expected("non-food.html",
                         "TANDIL Colorwaschmittel 2,025 kg", 469L, "000000000000504879",
                         null, true,
-                        2022, Unit.G) // Preispaar 4,69 € bei 2,32 €/1 kg schlägt sellingSize "2,025 kg"
+                        null, 2022, Unit.G) // Preispaar 4,69 € bei 2,32 €/1 kg schlägt sellingSize "2,025 kg"
         );
     }
 
@@ -101,6 +101,7 @@ class AldiRealPageTest {
             assertThat(product.nutrition().carbs()).isEqualByComparingTo(expected.nutrition().carbs());
         }
 
+        assertThat(product.nutritionBasis()).as("nutritionBasis").isEqualTo(expected.nutritionBasis());
         assertThat(product.packageGrams()).as("packageGrams").isEqualTo(expected.packageGrams());
         assertThat(product.unit()).as("unit").isEqualTo(expected.unit());
 

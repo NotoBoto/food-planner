@@ -131,6 +131,51 @@ class AldiProductParserTest {
     }
 
     @Test
+    void pricePairUsesAmountWithoutDeposit() throws Exception {
+        // amount 0,75 €, Pfand 0,25 €, amountRelevant 1,00 €, Grundpreis 0,50 €/1 l
+        RawProduct product = parser.parse(fixture("aldi_drink_deposit.html"), "x").orElseThrow();
+
+        assertThat(product.packageGrams()).isEqualTo(1500); // mit amountRelevant wären es 2000
+        assertThat(product.unit()).isEqualTo(Unit.ML);
+    }
+
+    @Test
+    void pricePairFallsBackToAmountRelevantWithoutAmount() throws Exception {
+        String html = fixture("aldi_drink_deposit.html").replace("{\"amount\": 10, ", "{");
+
+        RawProduct product = parser.parse(html, "x").orElseThrow();
+
+        assertThat(product.packageGrams()).isEqualTo(2000); // 1,00 € bei 0,50 €/1 l
+    }
+
+    @Test
+    void portionBlockBeforeMlBlockStillGivesMl() throws Exception {
+        // vor den 100-ml-Block (Index 33) kommt ein Block "pro Portion" ohne Werte
+        String html = fixture("aldi_drink_100ml.html")
+                .replace("\"multiInformations\": 32}", "\"multiInformations\": 38}")
+                .replace("\"comparison\": 13, \"comparisonDisplay\": 14", "\"comparison\": null, \"comparisonDisplay\": null")
+                .replace("[19, 23, 27, 31]]", "[19, 23, 27, 31], \"pro Portion\", [], "
+                        + "{\"nutritionalValueBasisDisplay\": 35, \"nutritionalValues\": 36}, [37, 33]]");
+
+        RawProduct product = parser.parse(html, "x").orElseThrow();
+
+        assertThat(product.unit()).isEqualTo(Unit.ML); // ohne Preispaar hängt ML allein an den Basen
+        assertThat(product.nutrition()).isNotNull();
+        assertThat(product.nutritionBasis()).isEqualTo("pro 100 ml"); // die Basis der genutzten Tabelle
+    }
+
+    @Test
+    void rejectedBasisIsStillPassedOn() throws Exception {
+        String html = fixture("aldi_drink_100ml.html").replace("\"pro 100 ml\"", "\"pro 1 ml\"");
+
+        RawProduct product = parser.parse(html, "x").orElseThrow();
+
+        assertThat(product.nutrition()).isNull();
+        assertThat(product.nutritionBasis()).isEqualTo("pro 1 ml");
+        assertThat(product.unit()).isEqualTo(Unit.ML);
+    }
+
+    @Test
     void pageWithoutProductGivesEmpty() {
         assertThat(parser.parse("<html></html>", "x")).isEmpty();
     }

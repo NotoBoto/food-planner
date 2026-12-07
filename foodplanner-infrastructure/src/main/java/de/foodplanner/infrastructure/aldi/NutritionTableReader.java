@@ -1,7 +1,9 @@
 package de.foodplanner.infrastructure.aldi;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -37,20 +39,41 @@ public final class NutritionTableReader {
     }
 
     /**
-     * Die erste angegebene Nährwertbasis wie {@code pro 100 ml}, auch wenn die Tabelle selbst nicht verwertbar ist.
-     * Sie bestimmt die Einheit mit (§6.1).
+     * Alle angegebenen Nährwertbasen in Seitenreihenfolge, auch die von Tabellen, die {@link #read} verwirft. Jede
+     * davon kann die Einheit bestimmen (§6.1): ein Portionsblock darf vor dem 100-ml-Block stehen.
+     */
+    public static List<String> bases(JsonNode product) {
+        List<String> bases = new ArrayList<>();
+        if (product == null) {
+            return bases;
+        }
+        for (JsonNode information : product.path("multiInformations")) {
+            String basis = basisOf(information);
+            if (!basis.isEmpty()) {
+                bases.add(basis);
+            }
+        }
+        return bases;
+    }
+
+    /**
+     * Die Basis, die ein Mensch im Review sehen soll: die des Blocks, aus dem {@link #read} die Nährwerte nimmt, sonst
+     * die erste angegebene (etwa {@code pro 1 ml}, deretwegen die Tabelle verworfen wurde).
      */
     public static Optional<String> basis(JsonNode product) {
         if (product == null) {
             return Optional.empty();
         }
         for (JsonNode information : product.path("multiInformations")) {
-            String basis = information.path("nutritionalValueBasisDisplay").asText("").strip();
-            if (!basis.isEmpty()) {
-                return Optional.of(basis);
+            if (readInformation(information).isPresent()) {
+                return Optional.of(basisOf(information));
             }
         }
-        return Optional.empty();
+        return bases(product).stream().findFirst();
+    }
+
+    private static String basisOf(JsonNode information) {
+        return information.path("nutritionalValueBasisDisplay").asText("").strip();
     }
 
     private static Optional<Per100g> readInformation(JsonNode information) {

@@ -19,7 +19,7 @@ class ScrapedRowValidatorTest {
     }
 
     private static RawProduct raw(String name, Long price, String url, List<String> categories, Per100g nutrition) {
-        return new RawProduct(name, price, url, categories, "https://img/x.jpg", "000123", nutrition, 250, Unit.G);
+        return new RawProduct(name, price, url, categories, "https://img/x.jpg", "000123", nutrition, "pro 100 g", 250, Unit.G);
     }
 
     @Test
@@ -30,6 +30,7 @@ class ScrapedRowValidatorTest {
         assertThat(row.get().category()).isEqualTo("Butter");
         assertThat(row.get().notFood()).isFalse();
         assertThat(row.get().nutrition()).isNotNull();
+        assertThat(row.get().nutritionBasis()).isEqualTo("pro 100 g");
         assertThat(row.get().packageGrams()).isEqualTo(250);
         assertThat(row.get().unit()).isEqualTo(Unit.G);
     }

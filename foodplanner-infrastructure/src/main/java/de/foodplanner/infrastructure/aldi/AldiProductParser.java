@@ -65,6 +65,7 @@ public final class AldiProductParser {
         String sku = null;
         Per100g nutrition = null;
         String nutritionBasis = null;
+        List<String> nutritionBases = List.of();
         Long amountCents = null;
         Long comparisonCents = null;
         String comparisonUnit = null;
@@ -79,11 +80,14 @@ public final class AldiProductParser {
                     sku = subtree.get().sku();
                     nutrition = NutritionTableReader.read(node).orElse(null);
                     nutritionBasis = NutritionTableReader.basis(node).orElse(null);
+                    nutritionBases = NutritionTableReader.bases(node);
 
+                    // Der Grundpreis gilt ohne Pfand. amount ist der Packungspreis; ob amountRelevant Pfand enthält,
+                    // ist nicht belegt, daher nur als Rückfall (Review zu #69).
                     JsonNode price = node.path("price");
-                    amountCents = longOrNull(price.path("amountRelevant"));
+                    amountCents = longOrNull(price.path("amount"));
                     if (amountCents == null) {
-                        amountCents = longOrNull(price.path("amount"));
+                        amountCents = longOrNull(price.path("amountRelevant"));
                     }
                     comparisonCents = longOrNull(price.path("comparison"));
                     comparisonUnit = comparisonUnit(textOrNull(price.path("comparisonDisplay")));
@@ -92,12 +96,12 @@ public final class AldiProductParser {
             }
         }
 
-        Unit unit = Unit.of(nutritionBasis, comparisonUnit);
+        Unit unit = Unit.of(nutritionBases, comparisonUnit);
         Integer packageGrams = PackageSize.resolve(amountCents, comparisonCents, comparisonUnit, sellingSize, name)
                 .orElse(null);
 
         return Optional.of(new RawProduct(name, priceCents, url, categories, image, sku, nutrition,
-                packageGrams, unit));
+                nutritionBasis, packageGrams, unit));
     }
 
     /** {@code "4,98 €/1 kg"} → {@code "1 kg"}. */

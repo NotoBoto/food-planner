@@ -68,6 +68,21 @@ class PackageSizeTest {
         assertThat(PackageSize.fromText(text)).contains(grams);
     }
 
+    @Test
+    void lastSizeInTextWins() {
+        // die erste Angabe ergäbe 150 g
+        assertThat(PackageSize.fromText("Joghurt 150 g, 4 x 150 g")).contains(600);
+        assertThat(PackageSize.fromText("Wiener Würstchen 4 x 100 g, 400 g")).contains(400);
+    }
+
+    @Test
+    void extrasAfterPlusAreIgnored() {
+        // die letzte Angabe wäre die Zugabe von 50 g
+        assertThat(PackageSize.fromText("Kaffee 500 g + 50 g gratis")).contains(500);
+        assertThat(PackageSize.fromText("Kaffee 500 g+50 g gratis")).contains(500);
+        assertThat(PackageSize.fromText("Müsli + 20 % mehr")).isEmpty();
+    }
+
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = {
             "null",

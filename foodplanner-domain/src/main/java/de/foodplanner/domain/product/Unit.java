@@ -1,43 +1,40 @@
 package de.foodplanner.domain.product;
 
-import java.util.Locale;
+import java.util.List;
 import java.util.regex.Pattern;
 
-
+/**
+ * Tatsächliche Einheit eines Produkts (§4.2, §6.1). Dient nur der Anzeige und geht nie in eine Rechnung ein (§4.4):
+ * Milliliter werden überall als Gramm behandelt.
+ */
 public enum Unit {
     G,
     ML;
 
-    /** {@code pro 100 ml}; auch andere ml-Basen wie {@code pro 1 ml} kennzeichnen ein Volumenprodukt. */
-    private static final Pattern ML_BASIS = Pattern.compile("pro \\d+ ml");
+    /**
+     * Eine Mengenangabe in Millilitern irgendwo in der Basis: {@code pro 100 ml}, {@code pro 100ml}, {@code pro 1 ml},
+     * {@code pro Portion (250 ml)}.
+     */
+    private static final Pattern ML_AMOUNT = Pattern.compile("\\d\\s*ml(?![\\p{L}])");
 
     private static final String LITRE_COMPARISON = "1 l";
 
-    /** Geschütztes Leerzeichen, wie es Aldi in Preisangaben verwendet. */
-    static final char NBSP = 0x00A0;
-
     /**
-     * {@code ML}, wenn die Nährwertbasis in Millilitern angegeben ist oder die Vergleichseinheit des Preises
-     * {@code /1 l} ist, sonst {@code G}. Beide Angaben dürfen fehlen.
+     * {@code ML}, wenn irgendeine Nährwertbasis eine Angabe in Millilitern enthält oder die Vergleichseinheit des
+     * Preises {@code /1 l} ist, sonst {@code G}.
      *
-     * @param nutritionBasis Nährwertbasis wie {@code pro 100 ml}, oder {@code null}
+     * @param nutritionBases alle Nährwertbasen der Seite, darf leer sein oder {@code null} enthalten
      * @param comparisonUnit Vergleichseinheit des Preispaars ohne Schrägstrich wie {@code 1 l}, oder {@code null}
      */
-    public static Unit of(String nutritionBasis, String comparisonUnit) {
-        if (ML_BASIS.matcher(normalize(nutritionBasis)).matches()) {
-            return ML;
+    public static Unit of(List<String> nutritionBases, String comparisonUnit) {
+        for (String basis : nutritionBases) {
+            if (ML_AMOUNT.matcher(ProductText.normalize(basis)).find()) {
+                return ML;
+            }
         }
-        if (normalize(comparisonUnit).equals(LITRE_COMPARISON)) {
+        if (ProductText.normalize(comparisonUnit).equals(LITRE_COMPARISON)) {
             return ML;
         }
         return G;
-    }
-
-    /** Kleinbuchstaben, Leerraum (auch geschützte Leerzeichen) zu einem Leerzeichen zusammengefasst. */
-    static String normalize(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.replace(NBSP, ' ').strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 }

@@ -11,7 +11,13 @@ import java.util.regex.Pattern;
 import de.foodplanner.domain.GermanNumberParser;
 import de.foodplanner.domain.NumberParseException;
 
-
+/**
+ * Packungsgröße in ganzen Gramm (§6.1). Milliliter zählen als Gramm, Liter als Kilogramm; die tatsächliche Einheit
+ * steht in {@link Unit} und geht hier nicht ein (§4.4).
+ *
+ * <p>Quellen, genaueste zuerst: Preispaar, {@code sellingSize}, Größe im gescrapten Namen. Eine Größe außerhalb von
+ * {@value #MIN_GRAMS}…{@value #MAX_GRAMS} g wird verworfen und die nächste Quelle versucht.
+ */
 public final class PackageSize {
 
     public static final int MIN_GRAMS = 1;
@@ -59,7 +65,7 @@ public final class PackageSize {
         if (amountCents == null || comparisonCents == null || amountCents <= 0 || comparisonCents <= 0) {
             return Optional.empty();
         }
-        String unit = Unit.normalize(comparisonUnit);
+        String unit = ProductText.normalize(comparisonUnit);
         if (!unit.equals("1 kg") && !unit.equals("1 l")) {
             return Optional.empty();
         }
@@ -72,12 +78,13 @@ public final class PackageSize {
     /**
      * Die letzte Größenangabe im Text, z. B. {@code 400 g}, {@code 2,025 kg}, {@code 1 l} oder {@code 6 x 1,5 l}.
      * Die letzte, weil Namen die Packungsgröße am Ende tragen ({@code Vollmilch 3,5 % 1 l}).
+     * Zugaben hinter einem {@code +} zählen nicht: {@code Kaffee 500 g + 50 g gratis} ist 500 g.
      */
     public static Optional<Integer> fromText(String text) {
         if (text == null || text.isBlank()) {
             return Optional.empty();
         }
-        Matcher matcher = SIZE.matcher(text.replace(Unit.NBSP, ' '));
+        Matcher matcher = SIZE.matcher(withoutExtras(ProductText.plainSpaces(text)));
         BigDecimal last = null;
         while (matcher.find()) {
             BigDecimal grams = toGrams(matcher);
@@ -86,6 +93,12 @@ public final class PackageSize {
             }
         }
         return last == null ? Optional.empty() : plausible(last);
+    }
+
+    /** Schneidet Zugaben ab: alles ab dem ersten {@code +}. */
+    private static String withoutExtras(String text) {
+        int plus = text.indexOf('+');
+        return plus < 0 ? text : text.substring(0, plus);
     }
 
     private static BigDecimal toGrams(Matcher matcher) {
