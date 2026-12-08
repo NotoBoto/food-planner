@@ -46,7 +46,7 @@ public final class ScrapedRowValidator {
         String category = path.isEmpty() ? null : path.get(path.size() - 1);
 
         return Optional.of(new ScrapedRow(name, price, url, category, raw.imageUrl(),
-                raw.aldiSku(), nutrition, notFood));
+                raw.aldiSku(), nutrition, raw.nutritionBasis(), raw.packageGrams(), raw.unit(), notFood));
     }
 
     private static String normalize(String value) {

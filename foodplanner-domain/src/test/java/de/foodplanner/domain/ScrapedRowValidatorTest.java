@@ -8,6 +8,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import de.foodplanner.domain.product.Unit;
+
 class ScrapedRowValidatorTest {
 
     private final ScrapedRowValidator validator = new ScrapedRowValidator(Set.of("Haushalt", "Garten"));
@@ -17,7 +19,7 @@ class ScrapedRowValidatorTest {
     }
 
     private static RawProduct raw(String name, Long price, String url, List<String> categories, Per100g nutrition) {
-        return new RawProduct(name, price, url, categories, "https://img/x.jpg", "000123", nutrition);
+        return new RawProduct(name, price, url, categories, "https://img/x.jpg", "000123", nutrition, "pro 100 g", 250, Unit.G);
     }
 
     @Test
@@ -28,6 +30,9 @@ class ScrapedRowValidatorTest {
         assertThat(row.get().category()).isEqualTo("Butter");
         assertThat(row.get().notFood()).isFalse();
         assertThat(row.get().nutrition()).isNotNull();
+        assertThat(row.get().nutritionBasis()).isEqualTo("pro 100 g");
+        assertThat(row.get().packageGrams()).isEqualTo(250);
+        assertThat(row.get().unit()).isEqualTo(Unit.G);
     }
 
     @Test
