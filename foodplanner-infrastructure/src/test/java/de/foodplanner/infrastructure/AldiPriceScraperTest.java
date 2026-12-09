@@ -173,8 +173,10 @@ class AldiPriceScraperTest {
     @Test
     void snapshotRoundTripKeepsTheSameParsedProduct() throws Exception {
         String html = Files.readString(
-                Path.of("src", "test", "resources", "fixtures", "aldi", "milch-100ml.html"));
-        URI productUrl = URI.create("https://www.aldi-sued.de/produkt/milch-100ml");
+                Path.of("src", "test", "resources", "fixtures", "aldi",
+                        "weihenstephan-h-milch-3-5-1-l-000000000000203338.html"));
+        URI productUrl = URI.create(
+                "https://www.aldi-sued.de/produkt/weihenstephan-h-milch-3-5-1-l-000000000000203338");
         AldiProductParser parser = new AldiProductParser();
         RawProduct liveProduct = parser.parse(html, productUrl.toString()).orElseThrow();
         snapshots.write(List.of(new AldiPriceSnapshotStore.SnapshotPage(

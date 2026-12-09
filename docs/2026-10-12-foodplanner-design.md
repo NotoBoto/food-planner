@@ -985,6 +985,23 @@ Es gibt noch keine Daten. Einmalig, früh im Projekt (§13, Phase 1–2):
 6. `review` in der Konsole.
 7. `seed export`, Seed committen.
 
+**Ergebnis des ersten Live-Laufs (2026-12-09).** Der Snapshot
+`data/snapshots/aldi-prices-20261209T114745.202678500Z.json.gz` enthält 300 von
+300 betrachteten Seiten; alle 300 wurden geladen, ohne Überspringen oder Fehler.
+13 unveränderte Seiten daraus sind Offline-Parser-Fixtures.
+271 Seiten (90,3 %) enthalten eine Nährwerttabelle mit Basis `pro 100 g` oder
+`pro 100 ml`; auf 265 Seiten (88,3 %) sind alle vier Makronährstoffe vorhanden.
+Damit liegt die Tabellenquote 10,3 Prozentpunkte über der Prototyp-Schätzung von
+rund 80 % und sollte bei der Planung von Phase 2 berücksichtigt werden. 91 Seiten
+verwenden `pro 100 ml`, 109 haben ein `/1 l`-Preispaar und 16 weisen Pfand aus.
+Die Makronährstoffe stehen in den gespeicherten Tabellen überwiegend in der
+Reihenfolge Energie, Fett, Kohlenhydrate, Eiweiß.
+
+Die `__NUXT_DATA__`-Payloads enthalten im Mittel 8.505 Einträge (Median 8.507,
+Spanne 8.462–8.541) und liegen damit nahe bei der früheren Schätzung von 8.600.
+SearchaLicious wurde in diesem Lauf nicht geprüft; das bleibt außerhalb dieses
+Schritts.
+
 ## 10. Erweiterungen
 
 Die Reihenfolge entspricht §2.2. Jede Erweiterung bringt ihre eigene
