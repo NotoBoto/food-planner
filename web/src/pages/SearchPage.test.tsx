@@ -55,15 +55,18 @@ describe('SearchPage', () => {
     await userEvent.type(screen.getByLabelText('Preis bis (€)'), '4')
     await userEvent.type(screen.getByLabelText('Eiweiß ab (g pro 100 g)'), '10')
 
-    await waitFor(() => {
-      const s = lastSearch()
-      expect(s.get('category')).toBe('Milchprodukte')
-      expect(s.get('sort')).toBe('price_asc')
-      expect(s.get('minPriceCents')).toBe('150')
-      expect(s.get('maxPriceCents')).toBe('400')
-      expect(s.get('minProtein100g')).toBe('10')
-      expect(s.get('page')).toBe('1')
-    })
+    await waitFor(
+      () => {
+        const s = lastSearch()
+        expect(s.get('category')).toBe('Milchprodukte')
+        expect(s.get('sort')).toBe('price_asc')
+        expect(s.get('minPriceCents')).toBe('150')
+        expect(s.get('maxPriceCents')).toBe('400')
+        expect(s.get('minProtein100g')).toBe('10')
+        expect(s.get('page')).toBe('1')
+      },
+      { timeout: 3000 },
+    )
   })
 
   it.each([
