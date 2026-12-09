@@ -7,6 +7,7 @@ const oneDecimal = new Intl.NumberFormat('de-DE', {
 })
 const upToTwoDecimals = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 })
 const wholeNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 })
+const percent = new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 1 })
 const date = new Intl.DateTimeFormat('de-DE', {
   day: '2-digit',
   month: '2-digit',
@@ -61,6 +62,11 @@ export function formatKcal(value: number | null): string {
 /** Ganze Zahl mit Tausenderpunkt („1.234“) */
 export function formatCount(value: number): string {
   return wholeNumber.format(value)
+}
+
+/** Konfidenz 0…1 als Prozent, höchstens eine Nachkommastelle: 0.9 → „90 %“, 0.904 → „90,4 %“ */
+export function formatConfidence(value: number): string {
+  return percent.format(value)
 }
 
 /** ISO-Zeitpunkt → „17.11.2026“ (deutsche Zeit), ein ungültiger Wert als „–“ */

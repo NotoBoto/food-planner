@@ -145,20 +145,23 @@ mit der Anzahl der Produkte. Einen Link zum Review gibt es nicht, die Seite ist 
 - Oben das Feld für den Admin-Schlüssel, er gilt nur für die aktuelle Browsersitzung. Darunter die
   Tabs „Zu prüfen“ und „Ohne Treffer“.
 - Bei 401 steht unter dem Feld „Der Schlüssel stimmt nicht“, der gespeicherte Schlüssel wird
-  gelöscht und die Tabs bleiben leer. Bei 503 steht dort „Der Admin-Zugang ist auf dem Server nicht
-  eingerichtet (`ADMIN_KEY` fehlt)“, und das Feld ist ausgegraut, weil kein Schlüssel hilft.
+  gelöscht und die Tabs verschwinden. Bei 503 steht dort „Der Admin-Zugang ist auf dem Server nicht
+  eingerichtet (`ADMIN_KEY` fehlt)“. Das Feld bleibt bedienbar, damit es nach einem Neustart der API
+  ohne Neuladen weitergeht.
 - „Zu prüfen“ hat Filter für Kategorie und Konfidenz. Jeder Block zeigt oben die gescrapte Zeile
   mit Name, Preis und Link zur Aldi-Seite, darunter bis zu fünf Kandidaten mit Konfidenz und
   „Übernehmen“, am Ende „Keiner passt“.
 - Nur der beste Kandidat eines Blocks hat eine Checkbox. „Alle ab 90 % auswählen“ hakt die
-  passenden an, „Auswahl bestätigen“ schickt sie ab. Danach steht da, was übernommen wurde und was
-  nicht, mit Grund:
+  passenden auf der aktuellen Seite an (über 0,90, genau 90 % zählt nicht), „Auswahl bestätigen“
+  schickt sie ab. Ein Filter oder Seitenwechsel entfernt die Haken. Danach steht da, was übernommen
+  wurde und was nicht, mit Grund:
 
   | Ergebnis | Text |
   |---|---|
   | `REFUSED_NO_PACKAGE_SIZE` | Keine Packungsgröße, daraus lässt sich kein Preis machen |
   | `REFUSED_OFF_CODE_TAKEN` | Dieses Open-Food-Facts-Produkt gehört schon zu einem anderen Produkt |
   | `ALREADY_DECIDED` | Wurde schon entschieden |
+  | `NOT_FOUND` | Zeile oder Kandidat gibt es nicht mehr |
 
 - Eine 409 bei „Übernehmen“ hat dieselben zwei Gründe wie die ersten beiden Zeilen. Der Block zeigt
   den Text an und bleibt stehen, damit man einen anderen Kandidaten oder „Keiner passt“ wählen
@@ -166,8 +169,8 @@ mit der Anzahl der Produkte. Einen Link zum Review gibt es nicht, die Seite ist 
 - Bilder erscheinen als Vorschau, wenn man mit der Maus über einen Namen fährt oder ihn mit der
   Tastatur auswählt.
 - In „Ohne Treffer“ hat jede Zeile ein Feld für die Open-Food-Facts-URL und „Verknüpfen“. Fehler
-  stehen unter dem Feld: 400 „Das ist keine Produkt-URL von openfoodfacts.org“, 404 „Zu diesem
-  Barcode gibt es kein Produkt bei Open Food Facts“, 409 „Das Produkt hat keine Nährwerte“.
+  (400, 404, 409) stehen mit `title` und `detail` vom Server unter dem Feld. Feste Texte gibt es hier
+  nicht, weil eine 404 zwei Gründe haben kann: kein Produkt zum Barcode oder die Zeile fehlt.
 
 ## Laden, leer, Fehler
 
