@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "products": [
+    {
+      "productKey": "aldi:4061458012345",
+      "aldiSku": "4061458012345",
+      "offCode": "4061458012345",
+      "name": "Fettarme Milch 1,5 %",
+      "brand": "Milsani",
+      "category": "Milchprodukte",
+      "packageGrams": 1000,
+      "unit": "ML",
+      "kcal100g": 47, "protein100g": 3.4, "fat100g": 1.5, "carbs100g": 4.9,
+      "source": "ALDI",
+      "aldiUrl": "https://www.aldi-sued.de/de/p.fettarme-milch.4061458012345.html",
+      "prices": [
+        { "priceCents": 99,  "sourceName": "aldi-sued", "scrapedAt": "2026-11-20T09:12:00Z", "isCurrent": false },
+        { "priceCents": 105, "sourceName": "aldi-sued", "scrapedAt": "2026-12-08T09:10:00Z", "isCurrent": true }
+      ]
+    },
+    {
+      "productKey": "off:5000000000017",
+      "offCode": "5000000000017",
+      "name": "Haferflocken",
+      "brand": "Beispiel",
+      "category": "Müsli",
+      "packageGrams": 500,
+      "unit": "G",
+      "kcal100g": 372, "protein100g": 13.5, "fat100g": 7.0, "carbs100g": 58.7,
+      "source": "OPENFOODFACTS",
+      "prices": [
+        { "priceCents": 149, "sourceName": "off", "scrapedAt": "2026-12-01T10:00:00Z", "isCurrent": true }
+      ]
+    },
+    {
+      "productKey": "aldi:4061458099999",
+      "aldiSku": "4061458099999",
+      "name": "Mineralwasser",
+      "category": "Getränke",
+      "packageGrams": 1500,
+      "unit": "ML",
+      "source": "ALDI",
+      "prices": [
+        { "priceCents": 25, "sourceName": "aldi-sued", "scrapedAt": "2026-12-08T09:10:00Z", "isCurrent": true }
+      ]
+    }
+  ]
+}

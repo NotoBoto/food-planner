@@ -30,6 +30,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-foodplanner}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-foodplanner}
       ADMIN_KEY: ${ADMIN_KEY:-}
+      HTTP_USER_AGENT: "FoodPlanner/0.1.0 (kontakt@deine-domain.de)"
     ports:
       - "127.0.0.1:5199:5199"
     depends_on:
