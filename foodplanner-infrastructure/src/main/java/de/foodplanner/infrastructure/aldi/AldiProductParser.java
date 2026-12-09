@@ -14,6 +14,8 @@ import org.jsoup.nodes.Element;
 
 import de.foodplanner.domain.Per100g;
 import de.foodplanner.domain.RawProduct;
+import de.foodplanner.domain.product.PackageSize;
+import de.foodplanner.domain.product.Unit;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -62,19 +64,57 @@ public final class AldiProductParser {
 
         String sku = null;
         Per100g nutrition = null;
+        String nutritionBasis = null;
+        List<String> nutritionBases = List.of();
+        Long amountCents = null;
+        Long comparisonCents = null;
+        String comparisonUnit = null;
+        String sellingSize = null;
         Element nuxt = document.selectFirst("script#__NUXT_DATA__");
         if (nuxt != null) {
             JsonNode payload = readJson(nuxt.data());
             if (payload != null && payload.isArray()) {
                 Optional<NuxtPayloadResolver.ProductSubtree> subtree = new NuxtPayloadResolver(payload).resolveProduct();
                 if (subtree.isPresent()) {
+                    JsonNode node = subtree.get().node();
                     sku = subtree.get().sku();
-                    nutrition = NutritionTableReader.read(subtree.get().node()).orElse(null);
+                    nutrition = NutritionTableReader.read(node).orElse(null);
+                    nutritionBasis = NutritionTableReader.basis(node).orElse(null);
+                    nutritionBases = NutritionTableReader.bases(node);
+
+                    // Der Grundpreis gilt ohne Pfand. amount ist der Packungspreis; ob amountRelevant Pfand enthält,
+                    // ist nicht belegt, daher nur als Rückfall (Review zu #69).
+                    JsonNode price = node.path("price");
+                    amountCents = longOrNull(price.path("amount"));
+                    if (amountCents == null) {
+                        amountCents = longOrNull(price.path("amountRelevant"));
+                    }
+                    comparisonCents = longOrNull(price.path("comparison"));
+                    comparisonUnit = comparisonUnit(textOrNull(price.path("comparisonDisplay")));
+                    sellingSize = textOrNull(node.path("sellingSize"));
                 }
             }
         }
 
-        return Optional.of(new RawProduct(name, priceCents, url, categories, image, sku, nutrition));
+        Unit unit = Unit.of(nutritionBases, comparisonUnit);
+        Integer packageGrams = PackageSize.resolve(amountCents, comparisonCents, comparisonUnit, sellingSize, name)
+                .orElse(null);
+
+        return Optional.of(new RawProduct(name, priceCents, url, categories, image, sku, nutrition,
+                nutritionBasis, packageGrams, unit));
+    }
+
+    /** {@code "4,98 €/1 kg"} → {@code "1 kg"}. */
+    private static String comparisonUnit(String comparisonDisplay) {
+        if (comparisonDisplay == null) {
+            return null;
+        }
+        int slash = comparisonDisplay.lastIndexOf('/');
+        return slash < 0 ? null : comparisonDisplay.substring(slash + 1).strip();
+    }
+
+    private static Long longOrNull(JsonNode node) {
+        return node.isIntegralNumber() ? node.asLong() : null;
     }
 
     private JsonNode readJson(String json) {

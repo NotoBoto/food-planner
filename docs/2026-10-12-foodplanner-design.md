@@ -671,16 +671,25 @@ Fehler hebt sich auf: Bei einem Produkt mit Nährwerten pro 100 ml und einer
 Größe in Millilitern stimmt die Summe, weil auf beiden Seiten der
 Multiplikation dieselbe Einheit steht. Open Food Facts macht dieselbe
 Gleichsetzung. Die tatsächliche Einheit wird in `unit` festgehalten: `ML`, wenn
-die Nährwertbasis `pro 100 ml` oder die Vergleichseinheit des Preises `/1 l`
-ist, sonst `G`. Das Preispaar steht auch auf Seiten ohne Nährwerttabelle, sodass
-auch Produkte aus dem Open-Food-Facts-Pfad ihre Einheit von Aldi erhalten.
+irgendeine Nährwertbasis der Seite eine Angabe in Millilitern enthält (z. B.
+`pro 100 ml`, `pro 100ml`, `pro 1 ml` oder `pro Portion (250 ml)`) oder die
+Vergleichseinheit des Preises `/1 l` ist, sonst `G`. Auch eine Basis, deretwegen
+die Nährwerte verworfen werden (`pro 1 ml`), zählt: Sie ist das Signal für ein
+Volumenprodukt, und `unit` geht in keine Rechnung ein. Das Preispaar steht auch
+auf Seiten ohne Nährwerttabelle, sodass auch Produkte aus dem
+Open-Food-Facts-Pfad ihre Einheit von Aldi erhalten.
 
 **Packungsgröße**, genaueste Quelle zuerst: aus dem Preispaar
 (`Betrag / Vergleich × 1000`, wenn die Vergleichseinheit `/1 kg` oder `/1 l`
-ist), dann `sellingSize`, dann die Größe im gescrapten Namen. Eine Größe unter
-1 g oder über 50 000 g wird verworfen und die nächste Quelle versucht. Die
-Rechnung aus dem Preispaar läuft in `BigDecimal` und wird auf ganze Gramm
-gerundet (`RoundingMode.HALF_UP`).
+ist), dann `sellingSize`, dann die Größe im gescrapten Namen. Der Betrag ist der
+Packungspreis `amount` ohne Pfand, weil auch der Grundpreis ohne Pfand
+angegeben wird; `amountRelevant` dient nur als Rückfall, wenn `amount` fehlt. Im
+Namen gilt die letzte Größenangabe, weil Namen die Packungsgröße am Ende tragen
+(`Vollmilch 3,5 % 1 l`); Zugaben ab einem `+` zählen nicht
+(`Kaffee 500 g + 50 g gratis` ist 500 g). Eine Größe unter 1 g oder über
+50 000 g wird verworfen und die nächste Quelle versucht. Die Rechnung aus dem
+Preispaar läuft in `BigDecimal` und wird auf ganze Gramm gerundet
+(`RoundingMode.HALF_UP`).
 
 Jede Zeile wird anschließend validiert (Preis 1…100 000 Cent, nichtleerer Name
 mit höchstens 300 Zeichen, URL mit höchstens 1000), und Zeilen in einer
@@ -968,8 +977,9 @@ Es gibt noch keine Daten. Einmalig, früh im Projekt (§13, Phase 1–2):
 1. `scrape aldi --fetch` mit `ingestion.aldi-max-products=300`.
 2. Den Snapshot committen.
 3. 10–20 der geladenen Seiten als Test-Fixtures übernehmen, darunter Produkte mit
-   Nährwerten pro 100 ml, mit `/1 l`-Preispaar, ohne Nährwerttabelle und mit
-   einer Nährwerttabelle in ungewöhnlicher Zeilenreihenfolge.
+   Nährwerten pro 100 ml, mit `/1 l`-Preispaar, ohne Nährwerttabelle, mit
+   einer Nährwerttabelle in ungewöhnlicher Zeilenreihenfolge und mit Pfand
+   (`bottleDeposit` > 0).
 4. Die Vorerkenntnisse aus §1.1 gegen den Lauf prüfen.
 5. `search-off`, Snapshot committen.
 6. `review` in der Konsole.
