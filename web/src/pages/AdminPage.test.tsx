@@ -269,6 +269,22 @@ describe('Zu prüfen', () => {
     expect(callsTo('POST review/12/none')).toHaveLength(1)
   })
 
+  it('lädt nach einer 404 neu, weil die Liste veraltet ist', async () => {
+    mockAdmin({ blocks: [milk, oats] })
+    server.use(
+      http.post('*/api/v1/admin/review/12/none', () =>
+        problem(404, { title: 'Ressource nicht gefunden', detail: 'Zeile nicht gefunden.' }),
+      ),
+    )
+    renderRoute('/admin')
+    const block = await findBlock(milk)
+    expect(callsTo('GET review')).toHaveLength(1)
+
+    await userEvent.click(within(block).getByRole('button', { name: 'Keiner passt' }))
+    expect(await within(block).findByRole('alert')).toHaveTextContent('Zeile nicht gefunden.')
+    await waitFor(() => expect(callsTo('GET review')).toHaveLength(2))
+  })
+
   it('geht eine Seite zurück, wenn die letzte Seite leer geprüft ist', async () => {
     mockAdmin({ blocks: [milk, oats], pageSize: 1 })
     renderRoute('/admin')

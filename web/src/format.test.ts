@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   centsToEuroInput,
+  formatConfidence,
   formatDate,
   formatGrams,
   formatKcal,
@@ -19,6 +20,13 @@ import {
 const nbsp = '\u00a0'
 
 describe('format', () => {
+  it('rundet die Konfidenz auf, damit „90 %“ nie über 0,90 liegt', () => {
+    expect(formatConfidence(0.9)).toBe('90\u00a0%')
+    expect(formatConfidence(0.9004)).toBe('90,1\u00a0%')
+    expect(formatConfidence(0.8996)).toBe('90\u00a0%')
+    expect(formatConfidence(0.95)).toBe('95\u00a0%')
+  })
+
   it('beschreibt eine Preisänderung mit Richtung', () => {
     expect(formatPriceChange(10)).toBe(`0,10${nbsp}€ teurer`)
     expect(formatPriceChange(-25)).toBe(`0,25${nbsp}€ günstiger`)

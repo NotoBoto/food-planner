@@ -33,6 +33,13 @@ export function ReviewBlockCard({ block, selected, onSelect, disabled }: Props) 
     // Neu laden statt den Block selbst zu entfernen, damit Seiten und Anzahlen stimmen. Die Buttons
     // bleiben gesperrt, bis die neue Liste da ist.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
+    // 404: Zeile oder Kandidat gibt es nicht mehr, die Liste ist also veraltet. Auch dann neu laden,
+    // die Meldung steht so lange, bis der Block verschwindet.
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 404) {
+        return queryClient.invalidateQueries({ queryKey: ['admin'] })
+      }
+    },
   })
   const locked = disabled || decide.isPending
 
@@ -109,6 +116,7 @@ export function ReviewBlockCard({ block, selected, onSelect, disabled }: Props) 
 
 function CandidateInfo({ candidate }: { candidate: ReviewCandidate }) {
   // Kandidaten haben laut Spezifikation 5.4 keine Einheit, die Größe steht immer in Gramm.
+  // Mit #24 bekommt der Block eine unit, dann hier block.unit statt 'G' (siehe Review zu #71).
   const size =
     candidate.packageGrams === null
       ? 'Keine Packungsgröße'
