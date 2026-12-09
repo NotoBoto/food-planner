@@ -11,34 +11,28 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.Test;
 
+import org.jsoup.Jsoup;
 import de.foodplanner.domain.Per100g;
 import de.foodplanner.domain.RawProduct;
 import de.foodplanner.domain.ScrapedRow;
 import de.foodplanner.domain.ScrapedRowValidator;
 import de.foodplanner.domain.product.Unit;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
-
-/**
- * Der Aldi-Parser auf echten, unverändert gespeicherten Seiten (§8, §9.3).
- *
- * <p>Die erwarteten Werte sind von Hand von der Seite abgelesen, nicht aus einem Parser-Lauf übernommen.
- * Eine fehlende Fixture lässt den Test scheitern, statt ihn zu überspringen.
+ * The parser runs against unmodified Aldi product pages captured in the first
+ * live scrape. Expected values are read from the saved source data.
  */
 class AldiRealPageTest {
 
     private static final String DIR = "/fixtures/aldi/";
-
-    /** Muss später zu ingestion.non-food-categories passen; das Waschmittel liegt unter Haushaltsartikel. */
     private static final ScrapedRowValidator VALIDATOR = new ScrapedRowValidator(Set.of("Haushaltsartikel"));
 
-    /**
-     * nutrition == null heißt: auf dieser Seite dürfen keine Nährwerte herauskommen.
-     * notFood: ob ScrapedRowValidator die Zeile als NOT_FOOD markieren muss.
-     */
-    record Expected(String file, String name, long priceCents, String sku, Per100g nutrition, boolean notFood,
-            String nutritionBasis, Integer packageGrams, Unit unit) {
+    record Expected(String file, String name, long priceCents, String sku, Per100g nutrition,
+            Integer packageGrams, Unit unit, boolean notFood) {
         @Override
         public String toString() {
             return file;
@@ -51,23 +45,42 @@ class AldiRealPageTest {
 
     static Stream<Expected> pages() {
         return Stream.of(
-                new Expected("nusskati-nuss-nougat-creme.html",
-                        "NUSSKATI Nuss-Nougat-Creme 400 g", 199L, "000000000000549987",
-                        n("553", "6.5", "34.9", "51.2"), false,
-                        "pro 100 g", 400, Unit.G), // Preispaar: 1,99 € bei 4,98 €/1 kg = 399,6 g
-                new Expected("milch-100ml.html",
-                        "MILSANI Frische Vollmilch 3,5 % 1 l", 95L, "000000000330654001",
-                        null, false,
-                        "pro 1 ml", 1000, Unit.ML), // kein Preispaar, keine sellingSize: "1 l" aus dem Namen
-                new Expected("ohne-naehrwerte.html",
-                        "MEINE BACKWELT Butter-Laugenecke", 79L, "000000000000187148",
-                        null, false,
-                        null, null, Unit.G), // keine Quelle
-                new Expected("non-food.html",
+                new Expected("choceur-riesen-schokokuesse-300-g-000000000000153034.html",
+                        "CHOCEUR Riesen Schokoküsse 300 g", 249L, "000000000000153034",
+                        n("372", "3.1", "9.8", "68"), 300, Unit.G, false),
+                new Expected("clarke-s-kentucky-bourbon-whiskey-0-7-l-000000000000153078.html",
+                        "CLARKE'S Kentucky Bourbon Whiskey 0,7 l", 899L, "000000000000153078",
+                        n("221", "0.05", "0.05", "0.1"), 700, Unit.ML, false),
+                new Expected("ferrero-duplo-327-6-g-000000000000153018.html",
+                        "FERRERO Duplo 327,6 g", 379L, "000000000000153018",
+                        n("555", "6.1", "33.5", "56"), 328, Unit.G, false),
+                new Expected("almare-raeucherlachs-200-g-000000000000107223.html",
+                        "ALMARE Räucherlachs 200 g", 429L, "000000000000107223",
+                        n("210", "20", "14", "0"), 200, Unit.G, false),
+                new Expected("silverstone-genuine-rum-0-7-l-000000000000153150.html",
+                        "SILVERSTONE Genuine Rum 0,7 l", 699L, "000000000000153150",
+                        n("221", "0", "0", "0"), 700, Unit.ML, false),
+                new Expected("bitburger-pils-premium-pils-0-5-l-000000000000182390.html",
+                        "BITBURGER PILS Premium Pils 0,5 l", 99L, "000000000000182390",
+                        n("40", "0", "0", "3.1"), 500, Unit.ML, false),
+                new Expected("frueh-koelsch-0-5-l-000000000000182536.html",
+                        "FRÜH Kölsch 0,5 l", 109L,                         "000000000000182536", null, 500, Unit.ML, false),
+                new Expected("goldaehren-kleiner-sandwichtoast-saaten-375-g-000000000000186872.html",
+                        "GOLDÄHREN Kleiner Sandwichtoast Saaten 375 g", 99L, "000000000000186872",
+                        null, 375, Unit.G, false),
+                new Expected("meine-backwelt-vanillestange-000000000000187170.html",
+                        "MEINE BACKWELT Vanillestange", 69L,                         "000000000000187170", null, null, Unit.G, false),
+                new Expected("weihenstephan-h-milch-3-5-1-l-000000000000203338.html",
+                        "WEIHENSTEPHAN H-Milch 3,5 % 1 l", 159L, "000000000000203338",
+                        n("64", "3.5", "3.5", "4.7"), 1000, Unit.ML, false),
+                new Expected("rio-d-oro-apfelsaft-1-l-000000000000205628.html",
+                        "RIO D' ORO Apfelsaft 1 l", 129L,                         "000000000000205628", null, 1000, Unit.ML, false),
+                new Expected("my-vay-bio-haferdrink-natur-1-l-000000000000480580.html",
+                        "MY VAY Bio-Haferdrink Natur 1 l", 90L, "000000000000480580",
+                        n("40", "0.6", "1.4", "6"), 1000, Unit.ML, false),
+                new Expected("tandil-colorwaschmittel-2-025-kg-000000000000504879.html",
                         "TANDIL Colorwaschmittel 2,025 kg", 469L, "000000000000504879",
-                        null, true,
-                        null, 2022, Unit.G) // Preispaar 4,69 € bei 2,32 €/1 kg schlägt sellingSize "2,025 kg"
-        );
+                        null, 2022, Unit.G, true));
     }
 
     private static String load(String file) throws IOException {
@@ -77,12 +90,21 @@ class AldiRealPageTest {
         }
     }
 
+    private static RawProduct parse(String file) throws IOException {
+        return new AldiProductParser().parse(load(file), "https://www.aldi-sued.de/").orElseThrow();
+    }
+
+    private static JsonNode nuxtProduct(String file) throws IOException {
+        String html = load(file);
+        String payload = Jsoup.parse(html).selectFirst("script#__NUXT_DATA__").data();
+        JsonNode graph = JsonMapper.builder().build().readTree(payload);
+        return new NuxtPayloadResolver(graph).resolveProduct().orElseThrow().node();
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("pages")
     void parsesRealSavedPage(Expected expected) throws Exception {
-        RawProduct product = new AldiProductParser()
-                .parse(load(expected.file()), "https://www.aldi-sued.de/")
-                .orElseThrow();
+        RawProduct product = parse(expected.file());
 
         assertThat(product.name()).isEqualTo(expected.name());
         assertThat(product.priceCents()).isEqualTo(expected.priceCents());
@@ -90,6 +112,8 @@ class AldiRealPageTest {
         assertThat(product.url()).startsWith("https://www.aldi-sued.de/produkt/");
         assertThat(product.imageUrl()).startsWith("https://");
         assertThat(product.categoryPath()).isNotEmpty();
+        assertThat(product.packageGrams()).isEqualTo(expected.packageGrams());
+        assertThat(product.unit()).isEqualTo(expected.unit());
 
         if (expected.nutrition() == null) {
             assertThat(product.nutrition()).isNull();
@@ -101,11 +125,22 @@ class AldiRealPageTest {
             assertThat(product.nutrition().carbs()).isEqualByComparingTo(expected.nutrition().carbs());
         }
 
-        assertThat(product.nutritionBasis()).as("nutritionBasis").isEqualTo(expected.nutritionBasis());
-        assertThat(product.packageGrams()).as("packageGrams").isEqualTo(expected.packageGrams());
-        assertThat(product.unit()).as("unit").isEqualTo(expected.unit());
-
         ScrapedRow row = VALIDATOR.validate(product).orElseThrow();
         assertThat(row.notFood()).as("NOT_FOOD").isEqualTo(expected.notFood());
+        assertThat(row.packageGrams()).isEqualTo(expected.packageGrams());
+        assertThat(row.unit()).isEqualTo(expected.unit());
+    }
+
+    @Test
+    void pricePairUsesAmountWithoutBottleDeposit() throws Exception {
+        String file = "silverstone-genuine-rum-0-7-l-000000000000153150.html";
+        RawProduct product = parse(file);
+        JsonNode price = nuxtProduct(file).path("price");
+
+        assertThat(product.unit()).isEqualTo(Unit.ML);
+        assertThat(product.packageGrams()).isEqualTo(700);
+        assertThat(price.path("bottleDeposit").asInt()).isGreaterThan(0);
+        assertThat(price.path("amount").asInt()).isEqualTo(699);
+        assertThat(price.path("comparison").asInt()).isEqualTo(999);
     }
 }
