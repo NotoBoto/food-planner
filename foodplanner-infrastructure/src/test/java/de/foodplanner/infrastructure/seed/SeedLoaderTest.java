@@ -55,7 +55,6 @@ class SeedLoaderTest {
 
     @BeforeEach
     void tabellenLeeren() {
-        // ANPASSEN: Tabellennamen aus V1__*.sql; CASCADE erledigt die Fremdschlüssel
         jdbc.sql("truncate product, price, scraped_page restart identity cascade").update();
     }
 

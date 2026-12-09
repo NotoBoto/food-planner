@@ -81,7 +81,12 @@ public class SeedLoader {
     }
 
     private boolean catalogEmpty() {
-        return jdbc.queryForObject("select count(*) from product", Long.class) == 0;   // ANPASSEN
+        long count = Objects.requireNonNullElse(
+                jdbc.queryForObject("select count(*) from product", Long.class),
+                0L
+        );
+
+        return count == 0;
     }
 
     private void insert(SeedProduct p) {
