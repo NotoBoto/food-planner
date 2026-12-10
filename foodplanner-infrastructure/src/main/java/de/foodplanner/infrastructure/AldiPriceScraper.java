@@ -23,6 +23,8 @@ import java.util.concurrent.Future;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -41,6 +43,8 @@ import de.foodplanner.infrastructure.aldi.AldiProductParser;
 @Component
 @ConditionalOnProperty(name = "ingestion.enabled", havingValue = "true")
 public class AldiPriceScraper implements PriceScraper {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AldiPriceScraper.class);
 
     private final HttpRequester requester;
     private final ScrapedPageRepository pages;
@@ -192,10 +196,11 @@ public class AldiPriceScraper implements PriceScraper {
         AldiPriceSnapshotStore.StoredSnapshot storedSnapshot = snapshots.readLatestSnapshot();
         AldiPriceSnapshotStore.Snapshot snapshot = storedSnapshot.snapshot();
         for (AldiPriceSnapshotStore.SnapshotPage page : snapshot.pages()) {
-            pages.save(new ScrapedPage(URI.create(page.url()),
-                    page.lastModified() == null ? null : Instant.parse(page.lastModified()),
-                    Instant.parse(page.fetchedAt())));
-            parse(URI.create(page.url()), page.html(), Instant.parse(page.fetchedAt()), sink);
+            if (deliver(URI.create(page.url()), page.html(), Instant.parse(page.fetchedAt()), sink)) {
+                pages.save(new ScrapedPage(URI.create(page.url()),
+                        page.lastModified() == null ? null : Instant.parse(page.lastModified()),
+                        Instant.parse(page.fetchedAt())));
+            }
         }
         return new PriceScraper.SnapshotReport(storedSnapshot.fileName(), snapshot.generatedAt(),
                 snapshot.pages().size());
@@ -222,18 +227,31 @@ public class AldiPriceScraper implements PriceScraper {
         synchronized (snapshotPages) {
             snapshotPages.put(snapshotPage.url(), snapshotPage);
         }
-        pages.save(new ScrapedPage(entry.url(), entry.lastModified(), fetchedAt));
-        parse(entry.url(), productResponse.body(), fetchedAt, sink);
+        if (deliver(entry.url(), productResponse.body(), fetchedAt, sink)) {
+            pages.save(new ScrapedPage(entry.url(), entry.lastModified(), fetchedAt));
+        }
         return snapshotPage;
     }
 
     /**
-     * Liest die Seite aus und gibt sie weiter. Nach {@code pages.save}, damit die Seite beim Schreiben schon in
-     * {@code scraped_page} steht. Eine Seite ohne ld+json-{@code Product} wird übergangen.
+     * Liest die Seite aus und gibt sie weiter; eine Seite ohne ld+json-{@code Product} wird übergangen.
+     *
+     * <p>Läuft vor {@code pages.save}: Erst wenn die Zeile geschrieben ist, gilt die Seite als erledigt. Scheitert das
+     * Schreiben, wird der Fehler geloggt und der Lauf geht weiter, ohne andere Seiten mitzureißen. Die Seite wird dann
+     * nicht gespeichert, ihr {@code lastmod} rückt also nicht vor, und der nächste inkrementelle Lauf lädt sie erneut.
+     *
+     * @return ob die Seite erledigt ist
      */
-    private void parse(URI pageUrl, String html, Instant fetchedAt, Consumer<ScrapedProductPage> sink) {
-        parser.parse(html, pageUrl.toString())
-                .ifPresent(product -> sink.accept(new ScrapedProductPage(pageUrl, product, fetchedAt)));
+    private boolean deliver(URI pageUrl, String html, Instant fetchedAt, Consumer<ScrapedProductPage> sink) {
+        try {
+            parser.parse(html, pageUrl.toString())
+                    .ifPresent(product -> sink.accept(new ScrapedProductPage(pageUrl, product, fetchedAt)));
+            return true;
+        } catch (RuntimeException exception) {
+            LOG.warn("Aldi-Seite {} konnte nicht geschrieben werden; sie wird beim nächsten Lauf erneut geladen",
+                    pageUrl, exception);
+            return false;
+        }
     }
 
     private record FetchEntry(URI url, Instant lastModified) {

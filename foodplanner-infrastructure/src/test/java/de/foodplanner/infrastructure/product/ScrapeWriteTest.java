@@ -111,6 +111,17 @@ class ScrapeWriteTest {
         assertThat(pages.boundProductId(PAGE)).isEmpty();
     }
 
+    @Test
+    void aRowWithoutUnitCreatesNoProductAndIsQueued() {
+        ScrapedRow row = new ScrapedRow("Milch 1 l", 119, PAGE.toString(), "Milch", null, "1000", MILK, "pro 100 ml",
+                1000, null, false);
+
+        assertThat(write(PAGE, row, T1)).isEqualTo(WriteOutcome.QUEUED);
+
+        assertThat(count("product")).isZero();
+        assertThat(searchState(PAGE)).isEqualTo("NOT_SEARCHED");
+    }
+
     // ---------------------------------------------------------------- Weg: Review
 
     @Test

@@ -13,6 +13,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
@@ -97,6 +98,27 @@ class AldiScrapeCommandTest {
 
         verify(writer, never()).handle(any());
         assertThat(output.getOut()).contains("1 ungültig verworfen");
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void aFailedWriteIsCountedAndHandedBackToTheScraper(CapturedOutput output) {
+        AtomicReference<RuntimeException> seenByScraper = new AtomicReference<>();
+        when(scraper.scrapeFromLatestSnapshot(any())).thenAnswer(invocation -> {
+            try {
+                ((Consumer<ScrapedProductPage>) invocation.getArgument(0)).accept(new ScrapedProductPage(PAGE,
+                        product("Milch 1 l", List.of("Milch")), FETCHED));
+            } catch (RuntimeException exception) {
+                seenByScraper.set(exception);
+            }
+            return new SnapshotReport("aldi-prices-x.json.gz", "2026-12-01T10:00:00Z", 1);
+        });
+        when(writer.handle(any())).thenThrow(new IllegalStateException("Constraint verletzt"));
+
+        assertThat(new CommandLine(command(Set.of())).execute()).isZero();
+
+        assertThat(seenByScraper.get()).hasMessage("Constraint verletzt");
+        assertThat(output.getOut()).contains("1 nicht geschrieben");
     }
 
     private AldiScrapeCommand command(Set<String> nonFoodCategories) {

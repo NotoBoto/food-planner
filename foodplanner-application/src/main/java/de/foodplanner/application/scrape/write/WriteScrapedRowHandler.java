@@ -10,7 +10,6 @@ import de.foodplanner.application.port.ProductRepository;
 import de.foodplanner.application.port.ReviewRepository;
 import de.foodplanner.domain.ScrapedRow;
 import de.foodplanner.domain.SearchState;
-import de.foodplanner.domain.product.Unit;
 
 /**
  * Die Verzweigung beim Schreiben eines Scrapes (§4.3, §6.1). Jede Zeile läuft in einer eigenen Transaktion, damit eine
@@ -84,14 +83,16 @@ public class WriteScrapedRowHandler {
         return review.enqueue(row, initialState, command.scrapedAt());
     }
 
-    /** Weg 1 aus §4.3: nur mit allen vier Makros, einer Artikelnummer und einer Packungsgröße. */
+    /**
+     * Weg 1 aus §4.3: nur mit allen vier Makros, einer Artikelnummer und einer Packungsgröße. Ohne Einheit geht die
+     * Zeile ins Review, statt stillschweigend Gramm anzunehmen.
+     */
     private static Optional<NewAldiProduct> describesProduct(ScrapedRow row) {
-        if (row.nutrition() == null || row.packageGrams() == null
+        if (row.nutrition() == null || row.packageGrams() == null || row.unit() == null
                 || row.aldiSku() == null || row.aldiSku().isBlank()) {
             return Optional.empty();
         }
-        Unit unit = row.unit() == null ? Unit.G : row.unit();
         return Optional.of(new NewAldiProduct(row.aldiSku().strip(), row.rawName(), row.category(),
-                row.packageGrams(), unit, row.nutrition()));
+                row.packageGrams(), row.unit(), row.nutrition()));
     }
 }

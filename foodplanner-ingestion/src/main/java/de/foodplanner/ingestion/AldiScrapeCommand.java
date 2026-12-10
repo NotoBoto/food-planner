@@ -50,17 +50,26 @@ public class AldiScrapeCommand implements Runnable {
         System.out.println(tally);
     }
 
-    /** Validiert die Zeile (§6.1) und gibt sie an die Verzweigung; kann aus mehreren Threads kommen. */
+    /**
+     * Validiert die Zeile (§6.1) und gibt sie an die Verzweigung; kann aus mehreren Threads kommen. Ein Fehler beim
+     * Schreiben wird gezählt und weitergereicht: Der Scraper loggt ihn und speichert die Seite dann nicht als erledigt.
+     */
     private void write(ScrapedProductPage page, Tally tally) {
-        validator.validate(page.product()).ifPresentOrElse(
-                row -> tally.count(writer.handle(new WriteScrapedRowCommand(page.pageUrl(), row, page.fetchedAt()))),
-                tally.invalid::incrementAndGet);
+        validator.validate(page.product()).ifPresentOrElse(row -> {
+            try {
+                tally.count(writer.handle(new WriteScrapedRowCommand(page.pageUrl(), row, page.fetchedAt())));
+            } catch (RuntimeException exception) {
+                tally.writeFailed.incrementAndGet();
+                throw exception;
+            }
+        }, tally.invalid::incrementAndGet);
     }
 
     private static final class Tally {
 
         private final Map<WriteOutcome, AtomicInteger> outcomes = new EnumMap<>(WriteOutcome.class);
         private final AtomicInteger invalid = new AtomicInteger();
+        private final AtomicInteger writeFailed = new AtomicInteger();
 
         Tally() {
             for (WriteOutcome outcome : WriteOutcome.values()) {
@@ -75,12 +84,14 @@ public class AldiScrapeCommand implements Runnable {
         @Override
         public String toString() {
             return String.format("Geschrieben: %d neue oder gefundene Aldi-Produkte, %d Preise für gebundene Seiten, "
-                            + "%d zum Review eingereiht, %d Non-Food, %d ungültig verworfen",
+                            + "%d zum Review eingereiht, %d Non-Food, %d ungültig verworfen, "
+                            + "%d nicht geschrieben (beim nächsten Lauf erneut)",
                     outcomes.get(WriteOutcome.ALDI_PRODUCT).get(),
                     outcomes.get(WriteOutcome.PRICE_FOR_BOUND_PRODUCT).get(),
                     outcomes.get(WriteOutcome.QUEUED).get(),
                     outcomes.get(WriteOutcome.NOT_FOOD).get(),
-                    invalid.get());
+                    invalid.get(),
+                    writeFailed.get());
         }
     }
 }
