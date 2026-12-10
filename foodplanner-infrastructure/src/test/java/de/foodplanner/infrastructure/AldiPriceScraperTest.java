@@ -15,6 +15,7 @@ import de.foodplanner.application.PriceScraper.ScrapeReport;
 import de.foodplanner.application.PriceScraper.SnapshotReport;
 import de.foodplanner.application.ScrapedPage;
 import de.foodplanner.application.ScrapedPageRepository;
+import de.foodplanner.application.ScrapedProductPage;
 import de.foodplanner.domain.RawProduct;
 import de.foodplanner.infrastructure.aldi.AldiProductParser;
 import java.io.IOException;
@@ -26,6 +27,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -189,6 +191,29 @@ class AldiPriceScraperTest {
         assertThat(snapshotProduct).isEqualTo(liveProduct);
         assertThat(Files.size(snapshotDir.resolve("aldi-prices-20260101T000000.000000000Z.json.gz")))
                 .isLessThan(html.getBytes(StandardCharsets.UTF_8).length);
+    }
+
+    @Test
+    void snapshotReplayHandsEveryParsedPageOnWithItsPageUrlAndFetchTime() throws Exception {
+        String html = Files.readString(
+                Path.of("src", "test", "resources", "fixtures", "aldi", "milch-100ml.html"));
+        URI productUrl = URI.create("https://www.aldi-sued.de/produkt/milch-100ml");
+        snapshots.write(List.of(
+                        new AldiPriceSnapshotStore.SnapshotPage(productUrl.toString(), null, "2026-01-01T00:00:00Z", html),
+                        new AldiPriceSnapshotStore.SnapshotPage(server.baseUrl() + "/kaputt", null,
+                                "2026-01-01T00:00:00Z", "<html>kein Produkt</html>")),
+                List.of(productUrl.toString()),
+                new ScrapeReport(2, 2, 0, 0));
+        List<ScrapedProductPage> handedOn = new ArrayList<>();
+
+        scraper.scrapeFromLatestSnapshot(handedOn::add);
+
+        assertThat(handedOn).singleElement().satisfies(page -> {
+            assertThat(page.pageUrl()).isEqualTo(productUrl);
+            assertThat(page.fetchedAt()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+            assertThat(page.product()).isEqualTo(new AldiProductParser().parse(html, productUrl.toString()).orElseThrow());
+        });
+        assertThat(pages).containsKey(productUrl);
     }
 
     @Test
@@ -455,6 +480,16 @@ class AldiPriceScraperTest {
         @Override
         public void save(ScrapedPage page) {
             pages.put(page.url(), page);
+        }
+
+        @Override
+        public Optional<Long> boundProductId(URI url) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void bind(URI url, long productId, Instant fetchedAt) {
+            throw new UnsupportedOperationException();
         }
     }
 }
