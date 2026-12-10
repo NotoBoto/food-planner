@@ -20,8 +20,11 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -34,10 +37,14 @@ import crawlercommons.sitemaps.SiteMapURL;
 import de.foodplanner.application.PriceScraper;
 import de.foodplanner.application.ScrapedPage;
 import de.foodplanner.application.ScrapedPageRepository;
+import de.foodplanner.application.ScrapedProductPage;
+import de.foodplanner.infrastructure.aldi.AldiProductParser;
 
 @Component
 @ConditionalOnProperty(name = "ingestion.enabled", havingValue = "true")
 public class AldiPriceScraper implements PriceScraper {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AldiPriceScraper.class);
 
     private final HttpRequester requester;
     private final ScrapedPageRepository pages;
@@ -45,6 +52,7 @@ public class AldiPriceScraper implements PriceScraper {
     private final Clock clock;
     private final HttpProperties httpProperties;
     private final AldiPriceSnapshotStore snapshots;
+    private final AldiProductParser parser = new AldiProductParser();
 
     public AldiPriceScraper(HttpRequester requester, ScrapedPageRepository pages,
             ScrapeProperties properties, Clock clock, HttpProperties httpProperties,
@@ -58,7 +66,7 @@ public class AldiPriceScraper implements PriceScraper {
     }
 
     @Override
-    public ScrapeReport scrape(boolean full) {
+    public ScrapeReport scrape(boolean full, Consumer<ScrapedProductPage> sink) {
         URI sitemapUri = properties.sitemapUri();
         URI robotsUri = properties.baseUri().resolve("/robots.txt");
 
@@ -116,7 +124,7 @@ public class AldiPriceScraper implements PriceScraper {
             try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
                 List<Future<AldiPriceSnapshotStore.SnapshotPage>> futures = toFetch.stream()
                         .map(entry -> executor.submit((Callable<AldiPriceSnapshotStore.SnapshotPage>) () -> {
-                            return fetchAndSave(entry, snapshotPages);
+                            return fetchAndSave(entry, snapshotPages, sink);
                         }))
                         .toList();
                 for (int index = 0; index < futures.size(); index++) {
@@ -184,13 +192,15 @@ public class AldiPriceScraper implements PriceScraper {
     }
 
     @Override
-    public PriceScraper.SnapshotReport scrapeFromLatestSnapshot() {
+    public PriceScraper.SnapshotReport scrapeFromLatestSnapshot(Consumer<ScrapedProductPage> sink) {
         AldiPriceSnapshotStore.StoredSnapshot storedSnapshot = snapshots.readLatestSnapshot();
         AldiPriceSnapshotStore.Snapshot snapshot = storedSnapshot.snapshot();
         for (AldiPriceSnapshotStore.SnapshotPage page : snapshot.pages()) {
-            pages.save(new ScrapedPage(URI.create(page.url()),
-                    page.lastModified() == null ? null : Instant.parse(page.lastModified()),
-                    Instant.parse(page.fetchedAt())));
+            if (deliver(URI.create(page.url()), page.html(), Instant.parse(page.fetchedAt()), sink)) {
+                pages.save(new ScrapedPage(URI.create(page.url()),
+                        page.lastModified() == null ? null : Instant.parse(page.lastModified()),
+                        Instant.parse(page.fetchedAt())));
+            }
         }
         return new PriceScraper.SnapshotReport(storedSnapshot.fileName(), snapshot.generatedAt(),
                 snapshot.pages().size());
@@ -201,7 +211,8 @@ public class AldiPriceScraper implements PriceScraper {
     }
 
     private AldiPriceSnapshotStore.SnapshotPage fetchAndSave(
-            FetchEntry entry, Map<String, AldiPriceSnapshotStore.SnapshotPage> snapshotPages)
+            FetchEntry entry, Map<String, AldiPriceSnapshotStore.SnapshotPage> snapshotPages,
+            Consumer<ScrapedProductPage> sink)
             throws IOException, InterruptedException {
         HttpResponse<String> productResponse = requester.get(entry.url());
         if (productResponse.statusCode() == 404 || productResponse.statusCode() == 410) {
@@ -216,8 +227,31 @@ public class AldiPriceScraper implements PriceScraper {
         synchronized (snapshotPages) {
             snapshotPages.put(snapshotPage.url(), snapshotPage);
         }
-        pages.save(new ScrapedPage(entry.url(), entry.lastModified(), fetchedAt));
+        if (deliver(entry.url(), productResponse.body(), fetchedAt, sink)) {
+            pages.save(new ScrapedPage(entry.url(), entry.lastModified(), fetchedAt));
+        }
         return snapshotPage;
+    }
+
+    /**
+     * Liest die Seite aus und gibt sie weiter; eine Seite ohne ld+json-{@code Product} wird übergangen.
+     *
+     * <p>Läuft vor {@code pages.save}: Erst wenn die Zeile geschrieben ist, gilt die Seite als erledigt. Scheitert das
+     * Schreiben, wird der Fehler geloggt und der Lauf geht weiter, ohne andere Seiten mitzureißen. Die Seite wird dann
+     * nicht gespeichert, ihr {@code lastmod} rückt also nicht vor, und der nächste inkrementelle Lauf lädt sie erneut.
+     *
+     * @return ob die Seite erledigt ist
+     */
+    private boolean deliver(URI pageUrl, String html, Instant fetchedAt, Consumer<ScrapedProductPage> sink) {
+        try {
+            parser.parse(html, pageUrl.toString())
+                    .ifPresent(product -> sink.accept(new ScrapedProductPage(pageUrl, product, fetchedAt)));
+            return true;
+        } catch (RuntimeException exception) {
+            LOG.warn("Aldi-Seite {} konnte nicht geschrieben werden; sie wird beim nächsten Lauf erneut geladen",
+                    pageUrl, exception);
+            return false;
+        }
     }
 
     private record FetchEntry(URI url, Instant lastModified) {

@@ -28,7 +28,7 @@ class FlywayMigrationTest {
     void migrationsRunThrough() {
         assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank")
                 .query(String.class).list())
-                .contains("1");
+                .contains("1", "2", "3");
         assertThat(jdbc.sql("SELECT count(*) FROM flyway_schema_history WHERE NOT success")
                 .query(Long.class).single())
                 .isZero();
@@ -162,6 +162,14 @@ class FlywayMigrationTest {
         jdbc.sql(sql).param("now", NOW).update();
 
         assertThatThrownBy(() -> jdbc.sql(sql).param("now", NOW).update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void scrapedItemUrlIsUnique() {
+        insertScrapedItem("NOT_SEARCHED");
+
+        assertThatThrownBy(() -> insertScrapedItem("NOT_SEARCHED"))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

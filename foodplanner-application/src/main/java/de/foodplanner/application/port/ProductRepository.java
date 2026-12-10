@@ -1,12 +1,13 @@
 package de.foodplanner.application.port;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 import de.foodplanner.domain.product.ProductKey;
 
-/** Lesender Zugriff auf den Produktkatalog (§3.1). */
+/** Zugriff auf den Produktkatalog (§3.1): lesend für die API, schreibend für den Aldi-Weg beim Scrape (§6.1). */
 public interface ProductRepository {
 
     /** Zählt die in der Suche sichtbaren Produkte und liefert das jüngste {@code scrapedAt} ihrer aktuellen Preise. */
@@ -39,4 +40,24 @@ public interface ProductRepository {
      * @return jedes getroffene Produkt genau einmal, in keiner bestimmten Reihenfolge
      */
     List<ShoppingListProduct> shoppingListProducts(Collection<ProductKey> keys);
+
+    /**
+     * Findet das Produkt mit dieser Artikelnummer oder legt es mit {@code source = ALDI} an (§4.3, §6.1). Ein schon
+     * vorhandenes Produkt bleibt unverändert.
+     *
+     * @return die ID des gefundenen oder angelegten Produkts
+     */
+    long findOrCreateAldiProduct(NewAldiProduct product);
+
+    /**
+     * Erfasst einen Preis für das Produkt (§4.4). Ein Preis wird abgelöst, nie überschrieben:
+     * <ul>
+     *   <li>Ohne aktuellen Preis wird der neue Preis aktuell.</li>
+     *   <li>Bei anderem Betrag wird der bisherige Preis auf {@code isCurrent = false} gesetzt und ein neuer eingefügt.</li>
+     *   <li>Bei gleichem Betrag entsteht kein neuer Preis; nur {@code scrapedAt} des aktuellen Preises rückt vor.</li>
+     *   <li>Ist {@code scrapedAt} älter als der aktuelle Preis (etwa beim Einlesen eines alten Snapshots), bleibt alles,
+     *       wie es ist.</li>
+     * </ul>
+     */
+    void recordPrice(long productId, long priceCents, String sourceName, Instant scrapedAt);
 }

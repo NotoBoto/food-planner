@@ -1,5 +1,8 @@
 package de.foodplanner.infrastructure.product;
 
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -11,6 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import de.foodplanner.application.port.CatalogInfo;
+import de.foodplanner.application.port.NewAldiProduct;
 import de.foodplanner.application.port.PriceHistoryEntry;
 import de.foodplanner.application.port.ProductDetail;
 import de.foodplanner.application.port.ProductRepository;
@@ -146,5 +150,82 @@ class JdbcProductRepository implements ProductRepository {
         return rows.stream()
                 .map(row -> ProductDetails.assemble(row, prices.getOrDefault(row.id(), List.of())))
                 .toList();
+    }
+
+    /**
+     * {@code ON CONFLICT DO NOTHING} statt vorher zu suchen: Die Seiten werden parallel geschrieben, und zwei Seiten
+     * mit derselben Artikelnummer dürfen nicht zwei Produkte anlegen. Ohne {@code RETURNING}-Zeile gab es das Produkt
+     * schon.
+     */
+    @Override
+    public long findOrCreateAldiProduct(NewAldiProduct product) {
+        Optional<Long> created = jdbc.sql("""
+                        INSERT INTO product (aldi_sku, name, category, package_grams, unit,
+                                             kcal100, protein100, fat100, carbs100, source)
+                        VALUES (:sku, :name, :category, :packageGrams, :unit,
+                                :kcal, :protein, :fat, :carbs, 'ALDI')
+                        ON CONFLICT (aldi_sku) DO NOTHING
+                        RETURNING id""")
+                .param("sku", product.aldiSku())
+                .param("name", product.name())
+                .param("category", product.category(), Types.VARCHAR)
+                .param("packageGrams", product.packageGrams())
+                .param("unit", product.unit().name())
+                .param("kcal", product.nutrition().kcal())
+                .param("protein", product.nutrition().protein())
+                .param("fat", product.nutrition().fat())
+                .param("carbs", product.nutrition().carbs())
+                .query(Long.class)
+                .optional();
+        return created.orElseGet(() -> jdbc.sql("SELECT id FROM product WHERE aldi_sku = :sku")
+                .param("sku", product.aldiSku())
+                .query(Long.class)
+                .single());
+    }
+
+    /**
+     * Sperrt zuerst die Produktzeile, damit zwei gleichzeitige Preise für dasselbe Produkt nacheinander laufen: Ohne
+     * die Sperre sähen beide keinen aktuellen Preis und der zweite verletzte {@code price_one_current_per_product}.
+     */
+    @Override
+    public void recordPrice(long productId, long priceCents, String sourceName, Instant scrapedAt) {
+        jdbc.sql("SELECT id FROM product WHERE id = :id FOR UPDATE")
+                .param("id", productId)
+                .query(Long.class)
+                .single();
+        Optional<CurrentPrice> current = jdbc.sql("""
+                        SELECT id, price_cents, scraped_at FROM price WHERE product_id = :id AND is_current""")
+                .param("id", productId)
+                .query((rs, rowNum) -> new CurrentPrice(rs.getLong("id"), rs.getLong("price_cents"),
+                        rs.getObject("scraped_at", OffsetDateTime.class).toInstant()))
+                .optional();
+
+        if (current.isPresent()) {
+            CurrentPrice price = current.get();
+            if (scrapedAt.isBefore(price.scrapedAt())) {
+                return; // älterer Stand, etwa aus einem alten Snapshot: die Historie nicht umschreiben
+            }
+            if (price.priceCents() == priceCents) {
+                jdbc.sql("UPDATE price SET scraped_at = :scrapedAt WHERE id = :id")
+                        .param("scrapedAt", Timestamp.from(scrapedAt))
+                        .param("id", price.id())
+                        .update();
+                return;
+            }
+            jdbc.sql("UPDATE price SET is_current = false WHERE id = :id")
+                    .param("id", price.id())
+                    .update();
+        }
+        jdbc.sql("""
+                        INSERT INTO price (product_id, price_cents, source_name, scraped_at, is_current)
+                        VALUES (:productId, :priceCents, :sourceName, :scrapedAt, true)""")
+                .param("productId", productId)
+                .param("priceCents", priceCents)
+                .param("sourceName", sourceName)
+                .param("scrapedAt", Timestamp.from(scrapedAt))
+                .update();
+    }
+
+    private record CurrentPrice(long id, long priceCents, Instant scrapedAt) {
     }
 }

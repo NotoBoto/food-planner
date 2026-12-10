@@ -15,6 +15,7 @@ import de.foodplanner.application.PriceScraper.ScrapeReport;
 import de.foodplanner.application.PriceScraper.SnapshotReport;
 import de.foodplanner.application.ScrapedPage;
 import de.foodplanner.application.ScrapedPageRepository;
+import de.foodplanner.application.ScrapedProductPage;
 import de.foodplanner.domain.RawProduct;
 import de.foodplanner.infrastructure.aldi.AldiProductParser;
 import java.io.IOException;
@@ -26,6 +27,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -192,6 +194,29 @@ class AldiPriceScraperTest {
     }
 
     @Test
+    void snapshotReplayHandsEveryParsedPageOnWithItsPageUrlAndFetchTime() throws Exception {
+        String html = Files.readString(
+                Path.of("src", "test", "resources", "fixtures", "aldi", "milch-100ml.html"));
+        URI productUrl = URI.create("https://www.aldi-sued.de/produkt/milch-100ml");
+        snapshots.write(List.of(
+                        new AldiPriceSnapshotStore.SnapshotPage(productUrl.toString(), null, "2026-01-01T00:00:00Z", html),
+                        new AldiPriceSnapshotStore.SnapshotPage(server.baseUrl() + "/kaputt", null,
+                                "2026-01-01T00:00:00Z", "<html>kein Produkt</html>")),
+                List.of(productUrl.toString()),
+                new ScrapeReport(2, 2, 0, 0));
+        List<ScrapedProductPage> handedOn = new ArrayList<>();
+
+        scraper.scrapeFromLatestSnapshot(handedOn::add);
+
+        assertThat(handedOn).singleElement().satisfies(page -> {
+            assertThat(page.pageUrl()).isEqualTo(productUrl);
+            assertThat(page.fetchedAt()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+            assertThat(page.product()).isEqualTo(new AldiProductParser().parse(html, productUrl.toString()).orElseThrow());
+        });
+        assertThat(pages).containsKey(productUrl);
+    }
+
+    @Test
     void missingSnapshotFailsWithAnActionableMessage() {
         assertThatThrownBy(scraper::scrapeFromLatestSnapshot)
                 .hasMessageContaining("Kein Aldi-Snapshot")
@@ -254,6 +279,69 @@ class AldiPriceScraperTest {
         assertThat(snapshots.readLatest().pages())
                 .extracting(AldiPriceSnapshotStore.SnapshotPage::url)
                 .contains(server.baseUrl() + "/product/1");
+    }
+
+    @Test
+    void aFailedWriteNeitherAbortsTheRunNorMarksThePageDone() throws IOException {
+        String html = Files.readString(
+                Path.of("src", "test", "resources", "fixtures", "aldi", "milch-100ml.html"));
+        stubFor(get(urlEqualTo("/robots.txt")).willReturn(aResponse().withStatus(404)));
+        stubFor(get(urlEqualTo("/sitemap_products.xml")).willReturn(aResponse()
+                .withBody("""
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                          <url><loc>%s/product/1</loc><lastmod>2026-01-01T00:00:00Z</lastmod></url>
+                          <url><loc>%s/product/2</loc><lastmod>2026-01-01T00:00:00Z</lastmod></url>
+                        </urlset>
+                        """.formatted(server.baseUrl(), server.baseUrl()))));
+        stubFor(get(urlEqualTo("/product/1")).willReturn(aResponse().withBody(html)));
+        stubFor(get(urlEqualTo("/product/2")).willReturn(aResponse().withBody(html)));
+        URI failing = URI.create(server.baseUrl() + "/product/1");
+        URI working = URI.create(server.baseUrl() + "/product/2");
+        List<URI> written = new ArrayList<>();
+
+        ScrapeReport first = scraper.scrape(false, page -> {
+            if (page.pageUrl().equals(failing)) {
+                throw new IllegalStateException("Constraint verletzt");
+            }
+            synchronized (written) {
+                written.add(page.pageUrl());
+            }
+        });
+
+        assertThat(first).isEqualTo(new ScrapeReport(2, 2, 0, 0));
+        assertThat(written).containsExactly(working);
+        assertThat(pages).containsKey(working).doesNotContainKey(failing);
+
+        written.clear();
+        assertThat(scraper.scrape(false, page -> written.add(page.pageUrl()))).isEqualTo(new ScrapeReport(2, 1, 1, 0));
+        assertThat(written).containsExactly(failing);
+        server.verify(2, getRequestedFor(urlEqualTo("/product/1")));
+        server.verify(1, getRequestedFor(urlEqualTo("/product/2")));
+    }
+
+    @Test
+    void aFailedWriteDuringSnapshotReplayDoesNotStopTheOtherPages() throws IOException {
+        String html = Files.readString(
+                Path.of("src", "test", "resources", "fixtures", "aldi", "milch-100ml.html"));
+        URI failing = URI.create("https://www.aldi-sued.de/produkt/a");
+        URI working = URI.create("https://www.aldi-sued.de/produkt/b");
+        snapshots.write(List.of(
+                        new AldiPriceSnapshotStore.SnapshotPage(failing.toString(), null, "2026-01-01T00:00:00Z", html),
+                        new AldiPriceSnapshotStore.SnapshotPage(working.toString(), null, "2026-01-01T00:00:00Z", html)),
+                List.of(failing.toString(), working.toString()),
+                new ScrapeReport(2, 2, 0, 0));
+        List<URI> written = new ArrayList<>();
+
+        scraper.scrapeFromLatestSnapshot(page -> {
+            if (page.pageUrl().equals(failing)) {
+                throw new IllegalStateException("Constraint verletzt");
+            }
+            written.add(page.pageUrl());
+        });
+
+        assertThat(written).containsExactly(working);
+        assertThat(pages).containsKey(working).doesNotContainKey(failing);
     }
 
     @Test
@@ -455,6 +543,16 @@ class AldiPriceScraperTest {
         @Override
         public void save(ScrapedPage page) {
             pages.put(page.url(), page);
+        }
+
+        @Override
+        public Optional<Long> boundProductId(URI url) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void bind(URI url, long productId, Instant fetchedAt) {
+            throw new UnsupportedOperationException();
         }
     }
 }
