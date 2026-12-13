@@ -90,7 +90,7 @@ public final class AldiProductParser {
                         amountCents = longOrNull(price.path("amountRelevant"));
                     }
                     comparisonCents = longOrNull(price.path("comparison"));
-                    comparisonUnit = comparisonUnit(textOrNull(price.path("comparisonDisplay")));
+                    comparisonUnit = comparisonUnit(node, price);
                     sellingSize = textOrNull(node.path("sellingSize"));
                 }
             }
@@ -105,7 +105,23 @@ public final class AldiProductParser {
     }
 
     /** {@code "4,98 €/1 kg"} → {@code "1 kg"}. */
-    private static String comparisonUnit(String comparisonDisplay) {
+    private static String comparisonUnit(JsonNode product, JsonNode price) {
+        String contentUnit = textOrNull(product.path("contentUnit"));
+        if (contentUnit != null) {
+            // contentUnit ist nicht lokalisiert; unbekannte Werte fallen auf die Anzeige zurück.
+            switch (contentUnit.toLowerCase(Locale.ROOT)) {
+                case "kg":
+                    return "1 kg";
+                case "l":
+                    return "1 l";
+                default:
+                    break;
+            }
+        }
+        return comparisonUnitFromDisplay(textOrNull(price.path("comparisonDisplay")));
+    }
+
+    private static String comparisonUnitFromDisplay(String comparisonDisplay) {
         if (comparisonDisplay == null) {
             return null;
         }

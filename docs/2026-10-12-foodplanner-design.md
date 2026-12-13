@@ -988,17 +988,47 @@ Es gibt noch keine Daten. Einmalig, früh im Projekt (§13, Phase 1–2):
 **Ergebnis des ersten Live-Laufs (2026-12-09).** Der Snapshot
 `data/snapshots/aldi-prices-20261209T114745.202678500Z.json.gz` enthält 300 von
 300 betrachteten Seiten; alle 300 wurden geladen, ohne Überspringen oder Fehler.
-13 unveränderte Seiten daraus sind Offline-Parser-Fixtures.
-271 Seiten (90,3 %) enthalten eine Nährwerttabelle mit Basis `pro 100 g` oder
-`pro 100 ml`; auf 265 Seiten (88,3 %) sind alle vier Makronährstoffe vorhanden.
-Damit liegt die Tabellenquote 10,3 Prozentpunkte über der Prototyp-Schätzung von
-rund 80 % und sollte bei der Planung von Phase 2 berücksichtigt werden. 91 Seiten
-verwenden `pro 100 ml`, 109 haben ein `/1 l`-Preispaar und 16 weisen Pfand aus.
-Die Makronährstoffe stehen in den gespeicherten Tabellen überwiegend in der
-Reihenfolge Energie, Fett, Kohlenhydrate, Eiweiß.
+14 unveränderte Seiten daraus sind Offline-Parser-Fixtures. Jede Fixture wurde
+byteweise mit dem `html`-Feld der zugehörigen Snapshot-Seite verglichen. Dazu
+kommt ein Parser-Test, der eine echte Fixture im Arbeitsspeicher verändert, um
+eine ungewöhnliche Reihenfolge der Nährwertzeilen zu prüfen.
 
-Die `__NUXT_DATA__`-Payloads enthalten im Mittel 8.505 Einträge (Median 8.507,
-Spanne 8.462–8.541) und liegen damit nahe bei der früheren Schätzung von 8.600.
+271 Seiten (90,3 %) enthalten eine Basis `pro 100 g` oder `pro 100 ml`; auf 265
+Seiten (88,3 %) sind alle vier Makronährstoffe vorhanden. Die 265 vollständigen
+Tabellen haben ausnahmslos die Reihenfolge Energie, Fett, Kohlenhydrate, Eiweiß.
+Im Live-Lauf gab es also keine Seite mit ungewöhnlicher Zeilenreihenfolge; der
+Reihenfolge-Test vertauscht deshalb Fett und Eiweiß in einer gespeicherten Seite
+gezielt im Test. 91 Seiten verwenden `pro 100 ml`, 109 haben ein `/1 l`-Preispaar
+und 16 weisen Pfand aus.
+
+Für Phase 2 bedeutet die höhere Abdeckung: Bei 300 Zeilen sind 265 vollständige
+Nährwerttabellen vorhanden, gegenüber rund 240 bei der alten 80-%-Annahme. Damit
+sinkt die zunächst erwartete Menge ohne vollständige Aldi-Nährwerte von etwa 60
+auf 35 Zeilen, also um rund 25 Zeilen bzw. 42 %. Das ist eine Planungsgröße, kein
+Versprechen für genau so viele automatische Katalogprodukte: Packungsgröße,
+Artikelnummer, Non-Food-Kategorie und die übrigen Invarianten müssen weiterhin
+geprüft werden; die Regeln werden nicht gelockert.
+
+Zusätzliche Prüfungen direkt auf den 300 aufgelösten Produkt-Teilbäumen:
+`< 0,5 g` kommt auf 13 Seiten vor, `33,8g` ohne Leerzeichen auf keiner Seite und
+`pro 1 ml` auf einer Seite (Apfelsaft). Auf 274 Seiten lassen sich Preispaar und
+`sellingSize` vergleichen; auf keiner weichen sie um mehr als 1 % ab. Die größte
+Abweichung ist rund 0,34 %. Beim Colorwaschmittel ergeben 469 Cent / 232 Cent
+pro kg gerundet 2 022 g gegenüber `sellingSize` 2 025 g (rund 0,15 %).
+`contentUnit` ist `kg` auf 165 Seiten, `l` auf 109, fehlt auf 17 und hat auf
+neun Seiten die Werte `sht` oder `kne`. Die 109 `l` stimmen mit den 109
+`/1 l`-Preispaaren überein; der Parser bevorzugt deshalb `contentUnit` für
+bekannte Werte `kg` und `l` und fällt sonst auf `comparisonDisplay` zurück.
+Auf allen 16 Pfandseiten sind `amount` und `amountRelevant` gleich; der
+Pfandtest ändert `amountRelevant` künstlich, damit die Verwendung von `amount`
+unabhängig von diesem zufälligen Gleichstand geprüft wird. Beim Colorwaschmittel
+beträgt die Abweichung aus ungerundetem Preispaar (2 021,55 g) und `sellingSize`
+(2 025 g) rund 0,17 %; nach Rundung des Preispaars sind es 2 022 g und rund
+0,15 %.
+
+Die `__NUXT_DATA__`-Payloads enthalten im Mittel 8 505 Einträge (Median 8 507,
+Spanne 8 462–8 541); der Teilbaum `$spdp-product-<sku>` ist auf allen 300 Seiten
+vorhanden. Die Payload-Größe liegt nahe an der früheren Schätzung von 8 600.
 SearchaLicious wurde in diesem Lauf nicht geprüft; das bleibt außerhalb dieses
 Schritts.
 
@@ -1313,9 +1343,9 @@ verglichen.
 
 ## 12. Bei der Umsetzung zu prüfen
 
-- Ob die Vorerkenntnisse aus §1.1 beim ersten Live-Lauf noch gelten: Struktur des
-  Nuxt-Payloads, Anteil der Seiten mit Nährwerttabelle, Verhalten von
-  SearchaLicious.
+- Struktur des Nuxt-Payloads und Anteil der Seiten mit Nährwerttabelle wurden
+  beim ersten Live-Lauf geprüft (§9.3). SearchaLicious wurde dabei nicht geprüft
+  und bleibt für `search-off` offen.
 - Ob die Schwelle 0,4 auch für den tokenweisen Abgleich trägt; das zeigt der Test
   auf `queries.json`.
 - Ob die Java-Faltung und `unaccent` für alle Zeichen im Katalog übereinstimmen.

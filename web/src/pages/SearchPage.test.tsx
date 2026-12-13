@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -55,18 +55,29 @@ describe('SearchPage', () => {
     await userEvent.type(screen.getByLabelText('Preis bis (€)'), '4')
     await userEvent.type(screen.getByLabelText('Eiweiß ab (g pro 100 g)'), '10')
 
-    await waitFor(
-      () => {
-        const s = lastSearch()
-        expect(s.get('category')).toBe('Milchprodukte')
-        expect(s.get('sort')).toBe('price_asc')
-        expect(s.get('minPriceCents')).toBe('150')
-        expect(s.get('maxPriceCents')).toBe('400')
-        expect(s.get('minProtein100g')).toBe('10')
-        expect(s.get('page')).toBe('1')
-      },
-      { timeout: 3000 },
-    )
+    await waitFor(() => {
+      const s = lastSearch()
+      expect(s.get('category')).toBe('Milchprodukte')
+      expect(s.get('sort')).toBe('price_asc')
+      expect(s.get('minPriceCents')).toBe('150')
+      expect(s.get('maxPriceCents')).toBe('400')
+      expect(s.get('minProtein100g')).toBe('10')
+      expect(s.get('page')).toBe('1')
+    })
+  })
+
+  it('behält Preisfilter, die im selben Tick geändert werden', async () => {
+    renderRoute('/')
+    await screen.findByText('Haferflocken zart')
+
+    fireEvent.change(screen.getByLabelText('Preis von (€)'), { target: { value: '1,50' } })
+    fireEvent.change(screen.getByLabelText('Preis bis (€)'), { target: { value: '4' } })
+
+    await waitFor(() => {
+      const search = lastSearch()
+      expect(search.get('minPriceCents')).toBe('150')
+      expect(search.get('maxPriceCents')).toBe('400')
+    })
   })
 
   it.each([
