@@ -1,57 +1,24 @@
-// Vorläufig von Hand nach §5.3/§5.4, wird mit #24 durch generierte Typen ersetzt.
-// Die Komponenten importieren Admin-Typen nur aus dieser Datei, nie direkt aus schema.
+import type { components, operations } from './schema'
 
-export type Paged<T> = {
-  items: T[]
-  page: number
-  pageSize: number
-  totalCount: number
-  totalPages: number
-}
+// Kurznamen für die Admin-Typen, wie in types.ts. Die Komponenten importieren Admin-Typen nur aus
+// dieser Datei, nie direkt aus schema.
+type Schemas = components['schemas']
 
 /** Ein Vorschlag aus Open Food Facts zu einer gescrapten Zeile */
-export type ReviewCandidate = {
-  id: number
-  offCode: string
-  name: string
-  brand: string | null
-  packageGrams: number | null
-  packageGramsFromScrapedName: boolean
-  /** 0…1, angezeigt als % */
-  confidence: number
-  offUrl: string
-  protein100g: number | null
-  fat100g: number | null
-  carbs100g: number | null
-  kcal100g: number | null
-  imageUrl: string | null
-}
+export type ReviewCandidate = Schemas['ReviewCandidate']
+/** Eine gescrapte Aldi-Zeile mit ihren offenen Kandidaten, bester zuerst, höchstens 5 */
+export type ReviewBlock = Schemas['ReviewBlock']
+export type UnmatchedRow = Schemas['UnmatchedRow']
+export type CategoryCount = Schemas['CategoryCount']
+export type PagedReviewBlocks = Schemas['PagedResultReviewBlock']
+export type PagedUnmatchedRows = Schemas['PagedResultUnmatchedRow']
 
-/** Eine gescrapte Aldi-Zeile mit ihren offenen Kandidaten */
-export type ReviewBlock = {
-  scrapedItemId: number
-  rawName: string
-  priceCents: number
-  sourceUrl: string
-  imageUrl: string | null
-  /** Bester zuerst, höchstens 5 */
-  candidates: ReviewCandidate[]
-}
+type ReviewParams = NonNullable<operations['review']['parameters']['query']>
+/** Filter und Seite von GET /admin/review; pageSize setzt admin.ts */
+export type ReviewQuery = { page: number } & Pick<ReviewParams, 'category' | 'minConfidence'>
 
-export type UnmatchedRow = {
-  scrapedItemId: number
-  rawName: string
-  priceCents: number
-  sourceUrl: string
-}
-
-export type CategoryCount = { category: string; count: number }
-
-export type ReviewQuery = {
-  page: number
-  category?: string
-  minConfidence?: number
-}
+// Die schreibenden Endpunkte kommen erst mit Teil 2 von #24. Bis dahin stehen ihre Typen hier von
+// Hand nach §5.3.
 
 export type ReviewPair = { scrapedItemId: number; candidateId: number }
 

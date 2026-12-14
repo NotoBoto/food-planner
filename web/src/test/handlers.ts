@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw'
 import type {
   BulkChooseResult,
   CategoryCount,
-  Paged,
+  PagedReviewBlocks,
   ReviewBlock,
   ReviewCandidate,
   ReviewPair,
@@ -155,6 +155,7 @@ export function reviewBlock(overrides: Partial<ReviewBlock> = {}): ReviewBlock {
     priceCents: 109,
     sourceUrl: 'https://www.aldi-sued.de/de/p.1001.html',
     imageUrl: 'https://www.aldi-sued.de/milch.jpg',
+    unit: 'G',
     candidates: [candidate()],
     ...overrides,
   }
@@ -207,6 +208,8 @@ export function adminHandlers({
   }
   const noContent = () => new HttpResponse(null, { status: 204 })
 
+  // Seitenform aus der API, hier für beide Listen
+  type Paged<T> = Omit<PagedReviewBlocks, 'items'> & { items: T[] }
   function paged<T>(all: T[], request: Request): Paged<T> {
     const page = Number(new URL(request.url).searchParams.get('page'))
     return {

@@ -4,7 +4,13 @@ import type { BulkOutcome, ReviewCandidate } from './adminTypes'
 const BULK_CONFIDENCE = 0.9
 
 export function isBulkEligible(candidate: ReviewCandidate): boolean {
-  return candidate.confidence > BULK_CONFIDENCE
+  // Ein von Hand verknüpfter Kandidat hat keine Konfidenz und kommt nie in Frage.
+  return candidate.confidence !== null && candidate.confidence > BULK_CONFIDENCE
+}
+
+/** Name für Anzeige und Beschriftungen. Bei Open Food Facts fehlt er manchmal, dann zählt der Barcode. */
+export function candidateName(candidate: ReviewCandidate): string {
+  return candidate.name ?? `Ohne Namen (${candidate.offCode})`
 }
 
 /** Auswahl im Konfidenz-Filter. Unter 55 % speichert die Suche keine Kandidaten (Spezifikation 6.2). */

@@ -150,7 +150,9 @@ mit der Anzahl der Produkte. Einen Link zum Review gibt es nicht, die Seite ist 
   ohne Neuladen weitergeht.
 - „Zu prüfen“ hat Filter für Kategorie und Konfidenz. Jeder Block zeigt oben die gescrapte Zeile
   mit Name, Preis und Link zur Aldi-Seite, darunter bis zu fünf Kandidaten mit Konfidenz und
-  „Übernehmen“, am Ende „Keiner passt“.
+  „Übernehmen“, am Ende „Keiner passt“. Größen und Nährwerte stehen in der Einheit der Zeile
+  (g oder ml). Ein Kandidat ohne Namen heißt „Ohne Namen (Barcode)“, ein von Hand verknüpfter zeigt
+  „von Hand“ statt der Konfidenz.
 - Nur der beste Kandidat eines Blocks hat eine Checkbox. „Alle ab 90 % auswählen“ hakt die
   passenden auf der aktuellen Seite an (über 0,90, genau 90 % zählt nicht), „Auswahl bestätigen“
   schickt sie ab. Ein Filter oder Seitenwechsel entfernt die Haken. Danach steht da, was übernommen

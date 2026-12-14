@@ -19,9 +19,6 @@ import de.foodplanner.domain.product.ProductKey;
  */
 final class ProductDetails {
 
-    /** Produktseite bei Open Food Facts (§5.3). */
-    static final String OFF_PRODUCT_URL = "https://world.openfoodfacts.org/product/";
-
     /** {@code product.source} eines Produkts, das direkt aus einer Aldi-Seite entstanden ist (§4.3). */
     private static final String ALDI_SOURCE = "ALDI";
 
@@ -85,7 +82,7 @@ final class ProductDetails {
                 // aus einer Aldi-Zeile stammt.
                 ALDI_SOURCE.equals(row.source()) ? row.category() : null,
                 row.aldiUrl(),
-                row.offCode() == null ? null : OFF_PRODUCT_URL + row.offCode(),
+                row.offCode() == null ? null : OffProductUrl.of(row.offCode()),
                 hasSuperseded ? List.copyOf(prices) : List.of());
     }
 

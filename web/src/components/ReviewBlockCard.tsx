@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { choose, none } from '../api/admin'
 import type { ReviewBlock, ReviewCandidate } from '../api/adminTypes'
 import { ApiError } from '../api/errorHandling'
-import { isBulkEligible, refusalText } from '../api/review'
+import { candidateName, isBulkEligible, refusalText } from '../api/review'
 import {
   formatConfidence,
   formatGrams,
@@ -42,6 +42,8 @@ export function ReviewBlockCard({ block, selected, onSelect, disabled }: Props) 
     },
   })
   const locked = disabled || decide.isPending
+  // Ohne Einheit an der Zeile gelten Gramm, wie überall sonst (Spezifikation 6.1).
+  const unit = block.unit ?? 'G'
 
   return (
     <article aria-label={block.rawName} className="rounded-md border border-line bg-panel p-4">
@@ -67,7 +69,7 @@ export function ReviewBlockCard({ block, selected, onSelect, disabled }: Props) 
                 {index === 0 && (
                   <input
                     type="checkbox"
-                    aria-label={`${candidate.name} auswählen`}
+                    aria-label={`${candidateName(candidate)} auswählen`}
                     checked={selected}
                     onChange={(event) => onSelect(event.target.checked)}
                     disabled={locked}
@@ -75,10 +77,10 @@ export function ReviewBlockCard({ block, selected, onSelect, disabled }: Props) 
                   />
                 )}
               </span>
-              <CandidateInfo candidate={candidate} />
+              <CandidateInfo candidate={candidate} unit={unit} />
               <button
                 type="button"
-                aria-label={`${candidate.name} übernehmen`}
+                aria-label={`${candidateName(candidate)} übernehmen`}
                 onClick={() => decide.mutate(candidate.id)}
                 disabled={locked}
                 className={buttonClass}
@@ -114,21 +116,21 @@ export function ReviewBlockCard({ block, selected, onSelect, disabled }: Props) 
   )
 }
 
-function CandidateInfo({ candidate }: { candidate: ReviewCandidate }) {
-  // Kandidaten haben laut Spezifikation 5.4 keine Einheit, die Größe steht immer in Gramm.
-  // Mit #24 bekommt der Block eine unit, dann hier block.unit statt 'G' (siehe Review zu #71).
+// unit ist die Einheit der Aldi-Zeile, sie gilt auch für die Kandidaten (Spezifikation 5.4).
+function CandidateInfo({ candidate, unit }: { candidate: ReviewCandidate; unit: string }) {
+  const name = candidateName(candidate)
   const size =
     candidate.packageGrams === null
       ? 'Keine Packungsgröße'
-      : formatPackage(candidate.packageGrams, 'G') +
+      : formatPackage(candidate.packageGrams, unit) +
         (candidate.packageGramsFromScrapedName ? ' (aus dem Aldi-Namen)' : '')
 
   return (
     <div className="min-w-0 flex-1 basis-60">
       <p>
-        <ImageHoverPreview imageUrl={candidate.imageUrl} alt={`Bild zu ${candidate.name}`}>
+        <ImageHoverPreview imageUrl={candidate.imageUrl} alt={`Bild zu ${name}`}>
           <a href={candidate.offUrl} target="_blank" rel="noreferrer" className={linkClass}>
-            {candidate.name}
+            {name}
           </a>
         </ImageHoverPreview>{' '}
         <span
@@ -136,14 +138,14 @@ function CandidateInfo({ candidate }: { candidate: ReviewCandidate }) {
             isBulkEligible(candidate) ? 'bg-accent-soft text-accent' : 'text-ink-muted'
           }`}
         >
-          {formatConfidence(candidate.confidence)}
+          {candidate.confidence === null ? 'von Hand' : formatConfidence(candidate.confidence)}
         </span>
       </p>
       <p className="mt-1 text-sm text-ink-muted">
         {[candidate.brand, size].filter(Boolean).join(' · ')}
       </p>
       <p className="text-sm text-ink-muted tabular-nums">
-        {per100('G')}: {formatKcal(candidate.kcal100g)} · Fett {formatGrams(candidate.fat100g)} ·
+        {per100(unit)}: {formatKcal(candidate.kcal100g)} · Fett {formatGrams(candidate.fat100g)} ·
         Kohlenhydrate {formatGrams(candidate.carbs100g)} · Eiweiß{' '}
         {formatGrams(candidate.protein100g)}
       </p>
