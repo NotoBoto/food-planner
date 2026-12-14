@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import de.foodplanner.application.ScrapedPageRepository;
@@ -44,6 +45,29 @@ class NonFoodConfigurationTest {
     void anEmptySettingMarksNothing() {
         runner.withPropertyValues("ingestion.non-food-categories=")
                 .run(context -> assertThat(validate(context.getBean(ScrapedRowValidator.class)).notFood()).isFalse());
+    }
+
+    @Test
+    void theShippedDefaultMarksHouseholdAndPetSupplies() {
+        runner.withInitializer(new ConfigDataApplicationContextInitializer())
+                .run(context -> {
+                    ScrapedRowValidator validator = context.getBean(ScrapedRowValidator.class);
+                    assertThat(validate(validator).notFood()).isTrue();
+                    assertThat(validator.validate(inCategory("Tierbedarf")).orElseThrow().notFood()).isTrue();
+                    assertThat(validator.validate(inCategory("Milch")).orElseThrow().notFood()).isFalse();
+                });
+    }
+
+    @Test
+    void anEmptySettingOverridesTheShippedDefault() {
+        runner.withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues("ingestion.non-food-categories=")
+                .run(context -> assertThat(validate(context.getBean(ScrapedRowValidator.class)).notFood()).isFalse());
+    }
+
+    private static RawProduct inCategory(String category) {
+        return new RawProduct("Artikel", 199L, "https://www.aldi-sued.de/produkt/x", List.of("Startseite", category),
+                null, null, null, null, null, Unit.G);
     }
 
     private static ScrapedRow validate(ScrapedRowValidator validator) {

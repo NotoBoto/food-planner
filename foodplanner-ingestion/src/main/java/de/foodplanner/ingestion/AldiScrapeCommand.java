@@ -84,11 +84,12 @@ public class AldiScrapeCommand implements Runnable {
         @Override
         public String toString() {
             return String.format("Geschrieben: %d neue oder gefundene Aldi-Produkte, %d Preise für gebundene Seiten, "
-                            + "%d zum Review eingereiht, %d Non-Food, %d ungültig verworfen, "
+                            + "%d neu zum Review eingereiht, %d aufgefrischt, %d Non-Food, %d ungültig verworfen, "
                             + "%d nicht geschrieben (beim nächsten Lauf erneut)",
                     outcomes.get(WriteOutcome.ALDI_PRODUCT).get(),
                     outcomes.get(WriteOutcome.PRICE_FOR_BOUND_PRODUCT).get(),
                     outcomes.get(WriteOutcome.QUEUED).get(),
+                    outcomes.get(WriteOutcome.REFRESHED).get(),
                     outcomes.get(WriteOutcome.NOT_FOOD).get(),
                     invalid.get(),
                     writeFailed.get());

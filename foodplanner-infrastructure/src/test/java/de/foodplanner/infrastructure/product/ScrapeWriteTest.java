@@ -144,11 +144,43 @@ class ScrapeWriteTest {
     }
 
     @Test
-    void scrapingTheSameUnresolvedPageAgainKeepsOneRow() {
-        write(PAGE, row(PAGE, 119, "1000", null, null, false), T1);
-        write(PAGE, row(PAGE, 129, "1000", null, null, false), T2);
+    void scrapingTheSameUnresolvedPageAgainKeepsOneRowAndCountsItAsRefreshed() {
+        assertThat(write(PAGE, row(PAGE, 119, "1000", null, null, false), T1)).isEqualTo(WriteOutcome.QUEUED);
+        assertThat(write(PAGE, row(PAGE, 129, "1000", null, null, false), T2)).isEqualTo(WriteOutcome.REFRESHED);
 
         assertThat(count("scraped_item")).isOne();
+    }
+
+    @Test
+    void aQueuedRowBecomesNotFoodOnceItsCategoryIsConfigured() {
+        write(PAGE, row(PAGE, 119, "1000", null, null, false), T1);
+
+        assertThat(write(PAGE, row(PAGE, 119, "1000", null, null, true), T2)).isEqualTo(WriteOutcome.NOT_FOOD);
+
+        assertThat(searchState(PAGE)).isEqualTo("NOT_FOOD");
+        assertThat(count("scraped_item")).isOne();
+    }
+
+    @Test
+    void anAlreadySearchedRowBecomesNotFoodToo() {
+        write(PAGE, row(PAGE, 119, "1000", null, null, false), T1);
+        jdbc.sql("UPDATE scraped_item SET search_state = 'NO_MATCH'").update();
+
+        assertThat(write(PAGE, row(PAGE, 119, "1000", null, null, true), T2)).isEqualTo(WriteOutcome.NOT_FOOD);
+
+        assertThat(searchState(PAGE)).isEqualTo("NOT_FOOD");
+    }
+
+    @Test
+    void aResolvedRowStaysResolvedEvenInANonFoodCategory() {
+        write(PAGE, complete(PAGE, 119), T1);
+        // Eine andere, noch ungebundene Seite liefert dieselbe Zeile, jetzt in einer Non-Food-Kategorie.
+        URI otherPage = URI.create("https://www.aldi-sued.de/produkt/milch-1000-b");
+
+        assertThat(write(otherPage, row(PAGE, 119, "1000", MILK, 1000, true), T2))
+                .isEqualTo(WriteOutcome.REFRESHED);
+
+        assertThat(searchState(PAGE)).isEqualTo("RESOLVED");
     }
 
     // ---------------------------------------------------------------- Weg: gebundene Seite

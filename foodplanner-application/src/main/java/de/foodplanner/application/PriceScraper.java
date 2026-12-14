@@ -13,14 +13,6 @@ public interface PriceScraper {
     /** Liest den neuesten Snapshot und gibt jede auslesbare Seite an {@code pages} weiter. */
     SnapshotReport scrapeFromLatestSnapshot(Consumer<ScrapedProductPage> pages);
 
-    default ScrapeReport scrape(boolean full) {
-        return scrape(full, page -> { });
-    }
-
-    default SnapshotReport scrapeFromLatestSnapshot() {
-        return scrapeFromLatestSnapshot(page -> { });
-    }
-
     record ScrapeReport(int considered, int fetched, int skipped, int failed) {
     }
 

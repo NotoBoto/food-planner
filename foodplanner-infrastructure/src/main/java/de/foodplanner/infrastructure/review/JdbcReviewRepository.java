@@ -84,6 +84,15 @@ public class JdbcReviewRepository implements ReviewRepository {
                 .update();
     }
 
+    @Override
+    public boolean markNotFood(long scrapedItemId) {
+        return jdbc.sql("""
+                        UPDATE scraped_item SET search_state = 'NOT_FOOD'
+                        WHERE id = :id AND search_state <> 'RESOLVED'""")
+                .param("id", scrapedItemId)
+                .update() > 0;
+    }
+
     /** Die Felder, die sowohl das Anlegen als auch das Auffrischen schreibt; {@code null} mit festem SQL-Typ. */
     private static JdbcClient.StatementSpec withScrapedFields(JdbcClient.StatementSpec statement, ScrapedRow row) {
         Per100g nutrition = row.nutrition();

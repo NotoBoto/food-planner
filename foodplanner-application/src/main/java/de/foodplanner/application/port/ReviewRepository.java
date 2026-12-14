@@ -35,4 +35,12 @@ public interface ReviewRepository {
 
     /** Markiert die Zeile als {@code RESOLVED}: Aus ihr ist ein Katalogprodukt entstanden (§4.3). */
     void markResolved(long scrapedItemId);
+
+    /**
+     * Markiert die Zeile als {@code NOT_FOOD}, auch wenn sie schon gesucht wurde: Ein Waschmittel bleibt ein
+     * Waschmittel. Eine {@code RESOLVED}-Zeile bleibt unverändert, denn aus ihr ist bereits ein Produkt entstanden.
+     *
+     * @return ob die Zeile jetzt {@code NOT_FOOD} ist
+     */
+    boolean markNotFood(long scrapedItemId);
 }

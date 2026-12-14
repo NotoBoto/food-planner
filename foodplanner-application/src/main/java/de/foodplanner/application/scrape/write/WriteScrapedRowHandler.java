@@ -52,8 +52,13 @@ public class WriteScrapedRowHandler {
         }
 
         if (row.notFood()) {
-            store(row, SearchState.NOT_FOOD, command);
-            return WriteOutcome.NOT_FOOD;
+            Stored stored = store(row, SearchState.NOT_FOOD, command);
+            // Auch eine schon gespeicherte Zeile wird NOT_FOOD, sobald ihre Kategorie konfiguriert ist; nur eine Zeile,
+            // aus der schon ein Produkt entstanden ist, bleibt RESOLVED.
+            if (stored.created() || review.markNotFood(stored.id())) {
+                return WriteOutcome.NOT_FOOD;
+            }
+            return WriteOutcome.REFRESHED;
         }
 
         Optional<NewAldiProduct> complete = describesProduct(row);
@@ -61,26 +66,29 @@ public class WriteScrapedRowHandler {
             long productId = products.findOrCreateAldiProduct(complete.get());
             products.recordPrice(productId, row.priceCents(), ALDI_SOURCE_NAME, command.scrapedAt());
             pages.bind(command.pageUrl(), productId, command.scrapedAt());
-            long itemId = store(row, SearchState.RESOLVED, command);
-            review.markResolved(itemId);
+            Stored stored = store(row, SearchState.RESOLVED, command);
+            review.markResolved(stored.id());
             return WriteOutcome.ALDI_PRODUCT;
         }
 
-        store(row, SearchState.NOT_SEARCHED, command);
-        return WriteOutcome.QUEUED;
+        return store(row, SearchState.NOT_SEARCHED, command).created() ? WriteOutcome.QUEUED : WriteOutcome.REFRESHED;
     }
 
     /**
      * Legt die gescrapte Zeile an oder frischt die vorhandene auf. Der Zustand einer vorhandenen Zeile bleibt, wie er
-     * ist; {@code RESOLVED} setzt der Aufrufer gesondert.
+     * ist; {@code RESOLVED} und {@code NOT_FOOD} setzt der Aufrufer gesondert.
      */
-    private long store(ScrapedRow row, SearchState initialState, WriteScrapedRowCommand command) {
+    private Stored store(ScrapedRow row, SearchState initialState, WriteScrapedRowCommand command) {
         Optional<Long> existing = review.scrapedItemIdByUrl(row.url());
         if (existing.isPresent()) {
             review.refreshScrapedFields(existing.get(), row);
-            return existing.get();
+            return new Stored(existing.get(), false);
         }
-        return review.enqueue(row, initialState, command.scrapedAt());
+        return new Stored(review.enqueue(row, initialState, command.scrapedAt()), true);
+    }
+
+    /** @param created ob die Zeile neu angelegt und nicht nur aufgefrischt wurde */
+    private record Stored(long id, boolean created) {
     }
 
     /**
