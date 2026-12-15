@@ -8,7 +8,10 @@ import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
 
-
+/**
+ * Befüllt beim Start einen leeren Katalog aus {@code seed.path} (§9.1). Läuft als {@link ApplicationRunner}, also
+ * nachdem Flyway das Schema migriert hat. Ohne {@code seed.path} passiert nichts.
+ */
 @Component
 class SeedRunner implements ApplicationRunner {
 

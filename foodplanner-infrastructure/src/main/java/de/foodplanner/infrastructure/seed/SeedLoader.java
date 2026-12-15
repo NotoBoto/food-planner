@@ -1,35 +1,49 @@
 package de.foodplanner.infrastructure.seed;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.ObjectMapper;
-
-import tools.jackson.core.JacksonException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Stream;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Befüllt einen leeren Katalog aus {@code data/seed/products.json} (§6.4, §9.1). Fehlt die Datei, bleibt der Katalog
+ * leer und die API startet trotzdem. Eine unlesbare oder ungültige Datei bricht den Start ab. Ist der Katalog nicht
+ * leer, schreibt der Loader nichts. Sonst schreibt er alle Produkte in einer Transaktion, halb geladene Seeds gibt es
+ * nicht.
+ */
 @Component
 public class SeedLoader {
 
     private static final Logger log = LoggerFactory.getLogger(SeedLoader.class);
 
-    private final ObjectMapper mapper;
+    private static final Set<String> UNITS = Set.of("G", "ML");
+
+    /**
+     * Eigener Mapper statt einer Bean: Die Ingestion hat keine Jackson-Autokonfiguration. Strenges Parsing, damit
+     * Tippfehler im Seed auffallen.
+     */
+    private final ObjectMapper mapper = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
 
-    public SeedLoader(ObjectMapper mapper, JdbcTemplate jdbc, TransactionTemplate tx) {
-        // Kopie mit strengem Parsing: Tippfehler im Seed sollen auffallen
-        this.mapper = mapper.rebuild()
-                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .build();        this.jdbc = jdbc;
+    public SeedLoader(JdbcTemplate jdbc, TransactionTemplate tx) {
+        this.jdbc = jdbc;
         this.tx = tx;
     }
 
@@ -40,9 +54,13 @@ public class SeedLoader {
         }
         SeedFile seed = read(file);
         if (seed.version() != 1) {
-            throw new IllegalStateException("Seed-Version " + seed.version() + " wird nicht unterstützt (erwartet: 1)");
+            throw new IllegalStateException(
+                    "Seed-Version " + seed.version() + " wird nicht unterstützt (erwartet: 1): " + file);
         }
-        seed.products().forEach(SeedLoader::validate);   // alles prüfen, bevor etwas geschrieben wird
+        if (seed.products() == null) {
+            throw new IllegalStateException("Seed-Datei ohne \"products\": " + file);
+        }
+        seed.products().forEach(SeedLoader::validate); // alles prüfen, bevor etwas geschrieben wird
 
         tx.executeWithoutResult(status -> {
             if (!catalogEmpty()) {
@@ -69,45 +87,51 @@ public class SeedLoader {
         if (expected == null || !expected.equals(p.productKey())) {
             throw new IllegalStateException("productKey passt nicht zu aldiSku/offCode: " + p.productKey());
         }
-        Double[] n = { p.kcal100g(), p.protein100g(), p.fat100g(), p.carbs100g() };
-        long gesetzt = Arrays.stream(n).filter(Objects::nonNull).count();
-        if (gesetzt != 0 && gesetzt != 4) {
+        if (!UNITS.contains(p.unit())) {
+            throw new IllegalStateException("unit muss G oder ML sein, ist " + p.unit() + ": " + p.productKey());
+        }
+        long nutrients = Stream.of(p.kcal100g(), p.protein100g(), p.fat100g(), p.carbs100g())
+                .filter(Objects::nonNull)
+                .count();
+        if (nutrients != 0 && nutrients != 4) {
             throw new IllegalStateException("Nährwerte nur komplett oder gar nicht: " + p.productKey());
         }
-        long aktuell = p.prices().stream().filter(SeedPrice::isCurrent).count();
-        if (aktuell != 1) {
+        if (p.prices() == null) {
+            throw new IllegalStateException("Produkt ohne \"prices\": " + p.productKey());
+        }
+        long current = p.prices().stream().filter(SeedPrice::isCurrent).count();
+        if (current != 1) {
             throw new IllegalStateException("Genau ein aktueller Preis erwartet: " + p.productKey());
         }
     }
 
     private boolean catalogEmpty() {
-        long count = Objects.requireNonNullElse(
-                jdbc.queryForObject("select count(*) from product", Long.class),
-                0L
-        );
-
-        return count == 0;
+        Long count = jdbc.queryForObject("SELECT count(*) FROM product", Long.class);
+        return count == null || count == 0;
     }
 
     private void insert(SeedProduct p) {
         Long id = jdbc.queryForObject("""
-        insert into product (aldi_sku, off_code, name, brand, category,
-                             package_grams, unit, kcal100, protein100, fat100, carbs100, source)
-        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id
-        """, Long.class,
+                        INSERT INTO product (aldi_sku, off_code, name, brand, category,
+                                             package_grams, unit, kcal100, protein100, fat100, carbs100, source)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        RETURNING id
+                        """, Long.class,
                 p.aldiSku(), p.offCode(), p.name(), p.brand(), p.category(),
                 p.packageGrams(), p.unit(), p.kcal100g(), p.protein100g(), p.fat100g(), p.carbs100g(), p.source());
 
-        for (SeedPrice pr : p.prices()) {
+        for (SeedPrice price : p.prices()) {
             jdbc.update("""
-                    insert into price (product_id, price_cents, source_name, scraped_at, is_current)
-                    values (?, ?, ?, ?, ?)
-                    """, id, pr.priceCents(), pr.sourceName(), Timestamp.from(pr.scrapedAt()), pr.isCurrent());
+                            INSERT INTO price (product_id, price_cents, source_name, scraped_at, is_current)
+                            VALUES (?, ?, ?, ?, ?)
+                            """,
+                    id, price.priceCents(), price.sourceName(), Timestamp.from(price.scrapedAt()), price.isCurrent());
         }
         if (p.aldiUrl() != null) {
+            // Ohne scraped_page fehlt der Aldi-Link auf der Produktseite (#21 liest ihn von dort).
             Instant fetchedAt = p.prices().stream().filter(SeedPrice::isCurrent)
                     .findFirst().orElseThrow().scrapedAt();
-            jdbc.update("insert into scraped_page (product_id, url, fetched_at) values (?, ?, ?)",
+            jdbc.update("INSERT INTO scraped_page (product_id, url, fetched_at) VALUES (?, ?, ?)",
                     id, p.aldiUrl(), Timestamp.from(fetchedAt));
         }
     }

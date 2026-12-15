@@ -1,113 +1,222 @@
 package de.foodplanner.infrastructure.seed;
 
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
-import tools.jackson.databind.json.JsonMapper;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
-import static org.assertj.core.api.Assertions.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
-@Testcontainers
+import de.foodplanner.application.port.PriceHistoryEntry;
+import de.foodplanner.application.port.ProductDetail;
+import de.foodplanner.application.port.ProductRepository;
+import de.foodplanner.infrastructure.InfrastructureTestApplication;
+import de.foodplanner.infrastructure.PostgresTestConfiguration;
+
+/**
+ * {@link SeedLoader} gegen PostgreSQL (§6.4, §9.1). Bewusst ohne {@code @Transactional}: Der Loader öffnet seine eigene
+ * Transaktion, und der Rollback-Test braucht eine echte Transaktionsgrenze. Deshalb werden die Tabellen vor und nach
+ * jedem Test geleert, damit die übrigen Datenbanktests im geteilten Container einen leeren Katalog sehen.
+ */
+@SpringBootTest(classes = InfrastructureTestApplication.class)
+@Import({PostgresTestConfiguration.class, SeedLoader.class, SeedLoaderTest.ProductRepositories.class})
 class SeedLoaderTest {
 
-    // Image-Tag wie beim Dienst db in docker-compose.yml (#5)
-    @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer(
-            DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
+    /** Die JDBC-Repositories sind paketprivat; das Detail wird über den Port {@link ProductRepository} gelesen. */
+    @TestConfiguration(proxyBeanMethods = false)
+    @ComponentScan("de.foodplanner.infrastructure.product")
+    static class ProductRepositories {
+    }
 
-    static DriverManagerDataSource dataSource;
-    static JdbcClient jdbc;
-    static SeedLoader loader;
+    private static final String MILK_KEY = "\"productKey\": \"aldi:4061458012345\"";
+
+    @Autowired
+    SeedLoader loader;
+
+    @Autowired
+    ProductRepository repository;
+
+    @Autowired
+    JdbcClient jdbc;
 
     @TempDir
     Path tempDir;
 
-    @BeforeAll
-    static void setUp() {
-        dataSource = new DriverManagerDataSource(
-                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-        Flyway.configure().dataSource(dataSource).load().migrate();
-
-        jdbc = JdbcClient.create(dataSource);
-        loader = new SeedLoader(
-                JsonMapper.builder().build(),
-                new JdbcTemplate(dataSource),
-                new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
-    }
-
     @BeforeEach
-    void tabellenLeeren() {
-        jdbc.sql("truncate product, price, scraped_page restart identity cascade").update();
+    @AfterEach
+    void clearCatalog() {
+        jdbc.sql("TRUNCATE product, price, scraped_page RESTART IDENTITY CASCADE").update();
     }
 
     @Test
-    void leereDbWirdBefuellt() {
+    void emptyCatalogIsFilledWithProductsPricesAndAldiPage() {
         loader.load(resource("seed/products.json"));
 
-        assertThat(count("select count(*) from product")).isEqualTo(3);
-        assertThat(count("select count(*) from price")).isEqualTo(4);
+        assertThat(count("SELECT count(*) FROM product")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM price")).isEqualTo(4);
         assertThat(count("""
-                select count(*) from (select product_id from price where is_current
-                group by product_id having count(*) = 1) t""")).isEqualTo(3);
-        assertThat(count("select count(*) from scraped_page")).isEqualTo(1);
+                SELECT count(*) FROM (SELECT product_id FROM price WHERE is_current
+                GROUP BY product_id HAVING count(*) = 1) t""")).isEqualTo(3);
+        assertThat(jdbc.sql("SELECT source FROM product ORDER BY id").query(String.class).list())
+                .containsExactly("ALDI", "OPENFOODFACTS", "ALDI");
     }
 
     @Test
-    void zweiterLaufSchreibtNichts() {
+    void seededAldiProductHasDetailWithAldiUrlAndFullPriceHistory() {
         loader.load(resource("seed/products.json"));
-        List<Long> ids = jdbc.sql("select id from product order by id").query(Long.class).list();
+        long id = jdbc.sql("SELECT id FROM product WHERE aldi_sku = '4061458012345'").query(Long.class).single();
+
+        ProductDetail detail = repository.detail(id).orElseThrow();
+
+        assertThat(detail.productKey()).isEqualTo("aldi:4061458012345");
+        assertThat(detail.unit()).isEqualTo("ML");
+        assertThat(detail.priceCents()).isEqualTo(105);
+        assertThat(detail.aldiUrl()).isEqualTo("https://www.aldi-sued.de/de/p.fettarme-milch.4061458012345.html");
+        assertThat(detail.priceHistory()).containsExactly(
+                new PriceHistoryEntry(105, Instant.parse("2026-12-08T09:10:00Z"), true),
+                new PriceHistoryEntry(99, Instant.parse("2026-11-20T09:12:00Z"), false));
+        assertThat(jdbc.sql("SELECT fetched_at FROM scraped_page").query(Timestamp.class).single().toInstant())
+                .isEqualTo(Instant.parse("2026-12-08T09:10:00Z"));
+    }
+
+    @Test
+    void secondRunWritesNothing() {
+        loader.load(resource("seed/products.json"));
+        List<Long> productIds = ids("product");
+        List<Long> priceIds = ids("price");
+        List<Long> pageIds = ids("scraped_page");
 
         loader.load(resource("seed/products.json"));
 
-        assertThat(jdbc.sql("select id from product order by id").query(Long.class).list()).isEqualTo(ids);
-        assertThat(count("select count(*) from price")).isEqualTo(4);
+        assertThat(ids("product")).isEqualTo(productIds);
+        assertThat(ids("price")).isEqualTo(priceIds);
+        assertThat(ids("scraped_page")).isEqualTo(pageIds);
     }
 
     @Test
-    void falscheVersionBrichtAb(@TempDir Path dir) throws IOException {
-        Path f = Files.writeString(dir.resolve("seed.json"), "{\"version\":2,\"products\":[]}");
-
-        assertThatThrownBy(() -> loader.load(f)).isInstanceOf(IllegalStateException.class);
-        assertThat(count("select count(*) from product")).isZero();
+    void missingFileIsNoError() {
+        assertThatCode(() -> loader.load(tempDir.resolve("gibt-es-nicht.json"))).doesNotThrowAnyException();
+        assertThat(count("SELECT count(*) FROM product")).isZero();
     }
 
     @Test
-    void fehlendeDateiIstKeinFehler(@TempDir Path dir) {
-        assertThatCode(() -> loader.load(dir.resolve("gibt-es-nicht.json"))).doesNotThrowAnyException();
-        assertThat(count("select count(*) from product")).isZero();
+    void unsupportedVersionAborts() throws IOException {
+        Path file = Files.writeString(tempDir.resolve("seed.json"), "{\"version\":2,\"products\":[]}");
+
+        assertThatThrownBy(() -> loader.load(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Seed-Version 2");
+        assertThat(count("SELECT count(*) FROM product")).isZero();
     }
 
     @Test
-    void falscherProductKeyRolltZurueck() throws Exception {
-        // Datei aus products.json ableiten: beim LETZTEN Produkt den Key kaputt machen
+    void brokenJsonAborts() throws IOException {
+        Path file = Files.writeString(tempDir.resolve("seed.json"), "{\"version\":1,\"products\":[");
+
+        assertThatThrownBy(() -> loader.load(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("nicht lesbar");
+        assertThat(count("SELECT count(*) FROM product")).isZero();
+    }
+
+    @Test
+    void unknownFieldAborts() throws IOException {
+        Path file = seedWith(MILK_KEY, MILK_KEY + ", \"pakageGrams\": 1000");
+
+        assertThatThrownBy(() -> loader.load(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("nicht lesbar");
+        assertThat(count("SELECT count(*) FROM product")).isZero();
+    }
+
+    @Test
+    void productKeyNotMatchingSkuAborts() throws IOException {
+        Path file = seedWith("\"productKey\": \"aldi:4061458099999\"", "\"productKey\": \"aldi:falsch\"");
+
+        assertThatThrownBy(() -> loader.load(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("aldi:falsch");
+        assertThat(count("SELECT count(*) FROM product")).isZero();
+    }
+
+    @Test
+    void unknownUnitAbortsWithProductKey() throws IOException {
+        Path file = seedWith("\"unit\": \"G\"", "\"unit\": \"L\"");
+
+        assertThatThrownBy(() -> loader.load(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("off:5000000000017");
+        assertThat(count("SELECT count(*) FROM product")).isZero();
+    }
+
+    @Test
+    void missingProductsAborts() throws IOException {
+        Path file = Files.writeString(tempDir.resolve("seed.json"), "{\"version\":1}");
+
+        assertThatThrownBy(() -> loader.load(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("products");
+    }
+
+    @Test
+    void missingPricesAbortsWithProductKey() throws IOException {
+        Path file = Files.writeString(tempDir.resolve("seed.json"), """
+                {"version": 1, "products": [{"productKey": "off:5000000000017", "offCode": "5000000000017",
+                 "name": "Haferflocken", "packageGrams": 500, "unit": "G", "source": "OPENFOODFACTS"}]}
+                """);
+
+        assertThatThrownBy(() -> loader.load(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("off:5000000000017");
+        assertThat(count("SELECT count(*) FROM product")).isZero();
+    }
+
+    /**
+     * Das letzte Produkt hat dieselbe Artikelnummer wie das erste. Das findet erst der Unique-Index der Datenbank, die
+     * ersten beiden Produkte sind dann schon geschrieben. Ohne die Transaktion im Loader bleiben sie stehen.
+     */
+    @Test
+    void databaseErrorInLastProductRollsBackWholeSeed() throws IOException {
         String json = Files.readString(resource("seed/products.json"))
-                .replace("\"productKey\": \"aldi:4061458099999\"", "\"productKey\": \"aldi:falsch\"");
-        Path f = Files.writeString(tempDir.resolve("kaputt.json"), json);
+                .replace("\"productKey\": \"aldi:4061458099999\"", "\"productKey\": \"aldi:4061458012345\"")
+                .replace("\"aldiSku\": \"4061458099999\"", "\"aldiSku\": \"4061458012345\"");
+        Path file = Files.writeString(tempDir.resolve("seed.json"), json);
 
-        assertThatThrownBy(() -> loader.load(f)).isInstanceOf(IllegalStateException.class);
-        assertThat(count("select count(*) from product")).isZero();
+        assertThatThrownBy(() -> loader.load(file)).isInstanceOf(RuntimeException.class);
+        assertThat(count("SELECT count(*) FROM product")).isZero();
+        assertThat(count("SELECT count(*) FROM price")).isZero();
+        assertThat(count("SELECT count(*) FROM scraped_page")).isZero();
+    }
+
+    private Path seedWith(String target, String replacement) throws IOException {
+        String json = Files.readString(resource("seed/products.json"));
+        assertThat(json).contains(target);
+        return Files.writeString(tempDir.resolve("seed.json"), json.replace(target, replacement));
     }
 
     private long count(String sql) {
         return jdbc.sql(sql).query(Long.class).single();
+    }
+
+    private List<Long> ids(String table) {
+        return jdbc.sql("SELECT id FROM " + table + " ORDER BY id").query(Long.class).list();
     }
 
     private Path resource(String name) {

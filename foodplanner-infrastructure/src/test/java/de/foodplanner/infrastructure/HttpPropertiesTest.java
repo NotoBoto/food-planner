@@ -26,4 +26,24 @@ class HttpPropertiesTest {
         assertThat(new HttpProperties("mailto:ops@foodplanner.invalid").isContactAddressValid()).isFalse();
         assertThat(new HttpProperties("mailto:ops@foodplanner.test").isContactAddressValid()).isFalse();
     }
+
+    @Test
+    void acceptsAProjectUrlAsContact() {
+        HttpProperties properties = new HttpProperties("FoodPlanner/0.1.0 (+https://github.com/NotoBoto/food-planner)");
+
+        assertThat(properties.isContactAddressValid()).isTrue();
+    }
+
+    @Test
+    void rejectsPlaceholderUrlsAndMissingContact() {
+        assertThat(new HttpProperties("FoodPlanner (+https://example.org/foodplanner)").isContactAddressValid()).isFalse();
+        assertThat(new HttpProperties("FoodPlanner (+http://localhost:8080)").isContactAddressValid()).isFalse();
+        assertThat(new HttpProperties("FoodPlanner/0.1.0").isContactAddressValid()).isFalse();
+    }
+
+    /** Der Platzhalter, der in #34 zuerst in {@code docker-compose.yml} stand. */
+    @Test
+    void rejectsDeineDomainPlaceholder() {
+        assertThat(new HttpProperties("FoodPlanner/0.1.0 (kontakt@deine-domain.de)").isContactAddressValid()).isFalse();
+    }
 }

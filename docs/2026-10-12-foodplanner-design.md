@@ -609,7 +609,9 @@ Zeitbudgets laufen über eine injizierte `Clock` und einen injizierten Sleeper,
 damit Tests sie ohne echte Wartezeit prüfen können. Der `User-Agent` für Aldi
 und Open Food Facts ist eine einzige Einstellung (`http.user-agent`), die API
 und Ingestion gemeinsam lesen; beide starten nur, wenn er eine echte
-Kontaktadresse enthält.
+Kontaktadresse enthält: eine E-Mail-Adresse oder die URL des Projekts, nicht
+auf einer Platzhalter-Domain. `docker-compose.yml` setzt die Projekt-URL als
+Standard, damit die Demo ohne `.env` startet (§9.1).
 
 Fehlgeschlagene Anfragen werden bei `IOException`, HTTP 429 und 5xx bis zu
 dreimal wiederholt, mit 1 s, 2 s und 4 s Wartezeit über den injizierten

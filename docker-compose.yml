@@ -30,19 +30,29 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-foodplanner}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-foodplanner}
       ADMIN_KEY: ${ADMIN_KEY:-}
-      HTTP_USER_AGENT: "FoodPlanner/0.1.0 (kontakt@deine-domain.de)"
+      # §6: echte Kontaktadresse, sonst startet die API nicht. Überschreibbar, ohne .env läuft die Demo trotzdem (§9.1).
+      HTTP_USER_AGENT: ${HTTP_USER_AGENT:-FoodPlanner/0.1.0 (+https://github.com/NotoBoto/food-planner)}
     ports:
       - "127.0.0.1:5199:5199"
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      # Im JRE-Image gibt es weder curl noch wget, deshalb /health über /dev/tcp der bash.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/5199 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
   web:
     build: web
     ports:
       - "127.0.0.1:8080:80"
     depends_on:
-      - api
+      # Sonst antwortet nginx für /api mit 502, solange die API noch hochfährt.
+      api:
+        condition: service_healthy
 
 volumes:
   db-data:

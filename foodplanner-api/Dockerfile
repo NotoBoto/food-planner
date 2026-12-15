@@ -2,17 +2,8 @@
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 
-# Maven Wrapper und alle pom.xml Dateien kopieren
-COPY .mvn/ .mvn/
-COPY mvnw pom.xml ./
-COPY foodplanner-api/pom.xml foodplanner-api/
-COPY foodplanner-infrastructure/pom.xml foodplanner-infrastructure/
-COPY foodplanner-application/pom.xml foodplanner-application/
-COPY foodplanner-domain/pom.xml foodplanner-domain/
-COPY foodplanner-ingestion/pom.xml foodplanner-ingestion/
-COPY architecture-tests/pom.xml architecture-tests/
-
-# Restlichen Quellcode kopieren und bauen (mit Cache-Mount für /root/.m2)
+# Quellcode kopieren und bauen. Die Abhängigkeiten cacht der Mount auf /root/.m2, eine eigene Schicht nur für die
+# pom.xml bringt deshalb nichts. Tests laufen in der CI, nicht im Image (sie brauchen Docker).
 COPY . .
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -pl foodplanner-api -am package -DskipTests
 
