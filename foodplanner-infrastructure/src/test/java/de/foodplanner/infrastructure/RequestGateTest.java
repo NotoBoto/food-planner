@@ -28,7 +28,7 @@ class RequestGateTest {
     }
 
     @Test
-    void refusesCancelledRequestEvenWhenNoWaitIsNeeded() {
+    void refusesCancelledRequestEvenWhenNoWaitIsNeeded() throws InterruptedException {
         List<Duration> waits = new ArrayList<>();
         RequestGate gate = new RequestGate(
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
@@ -38,9 +38,12 @@ class RequestGateTest {
         Thread.currentThread().interrupt();
         try {
             assertThatThrownBy(gate::awaitPermission).isInstanceOf(InterruptedException.class);
+            // Wie Object.wait: Das Flag ist danach gelöscht, eine folgende Anfrage geht normal durch.
+            assertThat(Thread.currentThread().isInterrupted()).isFalse();
         } finally {
             Thread.interrupted();
         }
+        gate.awaitPermission();
         assertThat(waits).isEmpty();
     }
 }
