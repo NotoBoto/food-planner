@@ -79,10 +79,14 @@ export async function apiPost<P extends PostPath>(
   return readResponse<PostResponse<P>>(response)
 }
 
-async function readResponse<T>(response: Response): Promise<T> {
+// Liest die Antwort. Eine 204 hat keinen Inhalt und ergibt undefined.
+export async function readResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     throw new ApiError(response.status, parseProblem(body))
+  }
+  if (response.status === 204) {
+    return undefined as T
   }
   return (await response.json()) as T
 }
