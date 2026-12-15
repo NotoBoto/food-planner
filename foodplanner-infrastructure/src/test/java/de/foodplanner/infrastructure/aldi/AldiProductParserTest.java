@@ -198,11 +198,14 @@ class AldiProductParserTest {
     @Test
     void pricePairFallsBackToAmountRelevantWhenAmountIsMissing() throws Exception {
         String html = fixture("silverstone-genuine-rum-0-7-l-000000000000153150.html");
-        String changed = AldiFixtureSupport.mutateNuxt(html, graph -> graph.setNull(graph.price(), "amount"));
+        String changed = AldiFixtureSupport.mutateNuxt(html, graph -> {
+            graph.setNull(graph.price(), "amount");
+            graph.setInteger(graph.price(), "amountRelevant", 724);
+        });
 
         RawProduct product = parser.parse(changed, "x").orElseThrow();
 
-        assertThat(product.packageGrams()).isEqualTo(700);
+        assertThat(product.packageGrams()).isEqualTo(725);
     }
 
     @Test

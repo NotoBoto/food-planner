@@ -673,11 +673,14 @@ Multiplikation dieselbe Einheit steht. Open Food Facts macht dieselbe
 Gleichsetzung. Die tatsächliche Einheit wird in `unit` festgehalten: `ML`, wenn
 irgendeine Nährwertbasis der Seite eine Angabe in Millilitern enthält (z. B.
 `pro 100 ml`, `pro 100ml`, `pro 1 ml` oder `pro Portion (250 ml)`) oder die
-Vergleichseinheit des Preises `/1 l` ist, sonst `G`. Auch eine Basis, deretwegen
-die Nährwerte verworfen werden (`pro 1 ml`), zählt: Sie ist das Signal für ein
-Volumenprodukt, und `unit` geht in keine Rechnung ein. Das Preispaar steht auch
-auf Seiten ohne Nährwerttabelle, sodass auch Produkte aus dem
-Open-Food-Facts-Pfad ihre Einheit von Aldi erhalten.
+`contentUnit` des Produkts `l` ist; sonst `G`. Für die Einheit des Preispaars
+wird zuerst `contentUnit` ausgewertet (`kg` entspricht `/1 kg`, `l` entspricht
+`/1 l`); fehlt der Wert oder ist er unbekannt (z. B. `sht` oder `kne`), wird
+die Vergleichseinheit aus `comparisonDisplay` gelesen. Auch eine Basis,
+deretwegen die Nährwerte verworfen werden (`pro 1 ml`), zählt: Sie ist das
+Signal für ein Volumenprodukt, und `unit` geht in keine Rechnung ein. Das
+Preispaar steht auch auf Seiten ohne Nährwerttabelle, sodass auch Produkte aus
+dem Open-Food-Facts-Pfad ihre Einheit von Aldi erhalten.
 
 **Packungsgröße**, genaueste Quelle zuerst: aus dem Preispaar
 (`Betrag / Vergleich × 1000`, wenn die Vergleichseinheit `/1 kg` oder `/1 l`
