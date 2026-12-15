@@ -19,6 +19,7 @@ import de.foodplanner.domain.RawProduct;
 import de.foodplanner.infrastructure.aldi.AldiProductParser;
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -303,14 +304,49 @@ class AldiPriceScraperTest {
 
     @Test
     void firstProductFailureCancelsRequestsWaitingInTheGate() throws IOException {
+        // Ohne Wanduhr-Timing: Produkt 1 passiert das Gate als Erstes, alle anderen Produkte warten im Gate, und der
+        // 403 von Produkt 1 wird erst sichtbar, wenn mindestens eine Anfrage dort wartet.
+        URI failingProduct = URI.create(server.baseUrl() + "/product/1");
+        ThreadLocal<URI> requestedUri = new ThreadLocal<>();
+        CountDownLatch failingProductPassedGate = new CountDownLatch(1);
         CountDownLatch gateWaitStarted = new CountDownLatch(1);
-        RequestGate slowGate = new RequestGate(clock, duration -> {
-            if (Thread.currentThread().isVirtual()) {
-                gateWaitStarted.countDown();
+        CountDownLatch neverReleased = new CountDownLatch(1);
+        RequestGate blockingGate = new RequestGate(clock, duration -> {
+            URI uri = requestedUri.get();
+            if (uri == null || !uri.getPath().startsWith("/product/")) {
+                return;
             }
-            Thread.sleep(duration.toMillis());
+            if (uri.equals(failingProduct)) {
+                failingProductPassedGate.countDown();
+                return;
+            }
+            gateWaitStarted.countDown();
+            // Nur der Abbruch beendet diese Wartezeit vorzeitig; ohne ihn lässt das Gate die Anfrage nach Ablauf
+            // durch, und die Prüfung auf /product/5 schlägt fehl.
+            neverReleased.await(10, TimeUnit.SECONDS);
         }, Duration.ofMillis(50));
-        scraper = createScraper(100, slowGate);
+        ScrapeProperties properties = new ScrapeProperties(
+                100, 4, 0, server.baseUrl(), "/sitemap_products.xml");
+        HttpRequester requester = new HttpRequester(http, clock, duration -> { }, blockingGate, properties) {
+            @Override
+            public HttpResponse<String> get(URI uri) throws IOException, InterruptedException {
+                requestedUri.set(uri);
+                try {
+                    boolean otherProduct = uri.getPath().startsWith("/product/") && !uri.equals(failingProduct);
+                    if (otherProduct) {
+                        failingProductPassedGate.await();
+                    }
+                    HttpResponse<String> response = super.get(uri);
+                    if (uri.equals(failingProduct)) {
+                        gateWaitStarted.await(10, TimeUnit.SECONDS);
+                    }
+                    return response;
+                } finally {
+                    requestedUri.remove();
+                }
+            }
+        };
+        scraper = new AldiPriceScraper(requester, pageRepository, properties, clock, http, snapshots);
         stubFor(get(urlEqualTo("/robots.txt")).willReturn(aResponse().withStatus(404)));
         stubFor(get(urlEqualTo("/sitemap_products.xml")).willReturn(aResponse()
                 .withBody("""
