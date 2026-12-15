@@ -1,7 +1,9 @@
 package de.foodplanner.infrastructure.seed;
 
+import java.math.BigDecimal;
 import java.util.List;
 
+/** Ein Produkt im Seed. Nährwerte als {@link BigDecimal} wie in §4.4, alle vier oder keiner. */
 public record SeedProduct(
         String productKey,
         String aldiSku,        // kann fehlen → null
@@ -11,10 +13,10 @@ public record SeedProduct(
         String category,
         Integer packageGrams,
         String unit,
-        Double kcal100g,       // Double statt double: darf null sein
-        Double protein100g,
-        Double fat100g,
-        Double carbs100g,
+        BigDecimal kcal100g,   // darf null sein
+        BigDecimal protein100g,
+        BigDecimal fat100g,
+        BigDecimal carbs100g,
         String source,
         String aldiUrl,
         List<SeedPrice> prices) {}

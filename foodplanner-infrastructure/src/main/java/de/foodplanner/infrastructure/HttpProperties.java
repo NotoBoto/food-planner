@@ -19,10 +19,10 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "http")
 public record HttpProperties(@NotBlank String userAgent) {
 
-    private static final Pattern EMAIL = Pattern.compile("[\\w.%+\\-]+@([a-z0-9.-]+\\.[a-z]{2,})\\b",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern URL = Pattern.compile("https?://([a-z0-9.-]+\\.[a-z]{2,})\\b",
-            Pattern.CASE_INSENSITIVE);
+    /** Domain mit TLD oder {@code localhost}; {@code localhost} wird gefunden, damit es als Platzhalter auffällt. */
+    private static final String DOMAIN = "([a-z0-9.-]+\\.[a-z]{2,}|localhost)\\b";
+    private static final Pattern EMAIL = Pattern.compile("[\\w.%+\\-]+@" + DOMAIN, Pattern.CASE_INSENSITIVE);
+    private static final Pattern URL = Pattern.compile("https?://" + DOMAIN, Pattern.CASE_INSENSITIVE);
 
     @AssertTrue(message = "http.user-agent muss eine echte Kontaktadresse enthalten (E-Mail oder Projekt-URL), "
             + "keine Platzhalteradresse")

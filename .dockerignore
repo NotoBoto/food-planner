@@ -1,7 +1,8 @@
 **/target
-web/node_modules
-web/dist
+web
 .git
 .claude
 .idea
+.env
+models
 data/snapshots

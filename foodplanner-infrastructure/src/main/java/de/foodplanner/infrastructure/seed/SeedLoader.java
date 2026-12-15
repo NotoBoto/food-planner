@@ -99,10 +99,22 @@ public class SeedLoader {
         if (p.prices() == null) {
             throw new IllegalStateException("Produkt ohne \"prices\": " + p.productKey());
         }
+        if (isBlank(p.name()) || isBlank(p.source())) {
+            throw new IllegalStateException("name und source sind Pflicht: " + p.productKey());
+        }
+        for (SeedPrice price : p.prices()) {
+            if (price.scrapedAt() == null || isBlank(price.sourceName())) {
+                throw new IllegalStateException("Preis ohne scrapedAt oder sourceName: " + p.productKey());
+            }
+        }
         long current = p.prices().stream().filter(SeedPrice::isCurrent).count();
         if (current != 1) {
             throw new IllegalStateException("Genau ein aktueller Preis erwartet: " + p.productKey());
         }
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
     }
 
     private boolean catalogEmpty() {

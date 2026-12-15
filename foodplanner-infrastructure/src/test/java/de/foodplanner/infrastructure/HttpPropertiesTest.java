@@ -41,6 +41,12 @@ class HttpPropertiesTest {
         assertThat(new HttpProperties("FoodPlanner/0.1.0").isContactAddressValid()).isFalse();
     }
 
+    @Test
+    void rejectsLocalhostEvenNextToARealUrl() {
+        assertThat(new HttpProperties("FoodPlanner (+https://github.com/NotoBoto/food-planner; ops@localhost)")
+                .isContactAddressValid()).isFalse();
+    }
+
     /** Der Platzhalter, der in #34 zuerst in {@code docker-compose.yml} stand. */
     @Test
     void rejectsDeineDomainPlaceholder() {

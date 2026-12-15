@@ -86,6 +86,15 @@ class SeedLoaderTest {
         ProductDetail detail = repository.detail(id).orElseThrow();
 
         assertThat(detail.productKey()).isEqualTo("aldi:4061458012345");
+        assertThat(detail.name()).isEqualTo("Fettarme Milch 1,5 %");
+        assertThat(detail.brand()).isEqualTo("Milsani");
+        assertThat(detail.category()).isEqualTo("Milchprodukte");
+        assertThat(detail.packageGrams()).isEqualTo(1000);
+        assertThat(detail.offCode()).isEqualTo("4061458012345");
+        assertThat(detail.kcal100g()).isEqualByComparingTo("47");
+        assertThat(detail.protein100g()).isEqualByComparingTo("3.4");
+        assertThat(detail.fat100g()).isEqualByComparingTo("1.5");
+        assertThat(detail.carbs100g()).isEqualByComparingTo("4.9");
         assertThat(detail.unit()).isEqualTo("ML");
         assertThat(detail.priceCents()).isEqualTo(105);
         assertThat(detail.aldiUrl()).isEqualTo("https://www.aldi-sued.de/de/p.fettarme-milch.4061458012345.html");
@@ -94,6 +103,23 @@ class SeedLoaderTest {
                 new PriceHistoryEntry(99, Instant.parse("2026-11-20T09:12:00Z"), false));
         assertThat(jdbc.sql("SELECT fetched_at FROM scraped_page").query(Timestamp.class).single().toInstant())
                 .isEqualTo(Instant.parse("2026-12-08T09:10:00Z"));
+    }
+
+    @Test
+    void productWithoutNutrientsAndPriceSourcesAreStoredAsInSeed() {
+        loader.load(resource("seed/products.json"));
+        long waterId = jdbc.sql("SELECT id FROM product WHERE aldi_sku = '4061458099999'").query(Long.class).single();
+
+        ProductDetail water = repository.detail(waterId).orElseThrow();
+
+        assertThat(water.brand()).isNull();
+        assertThat(water.packageGrams()).isEqualTo(1500);
+        assertThat(water.kcal100g()).isNull();
+        assertThat(water.protein100g()).isNull();
+        assertThat(water.fat100g()).isNull();
+        assertThat(water.carbs100g()).isNull();
+        assertThat(jdbc.sql("SELECT source_name FROM price ORDER BY price_cents").query(String.class).list())
+                .containsExactly("aldi-sued", "aldi-sued", "aldi-sued", "off");
     }
 
     @Test
@@ -181,6 +207,17 @@ class SeedLoaderTest {
                 {"version": 1, "products": [{"productKey": "off:5000000000017", "offCode": "5000000000017",
                  "name": "Haferflocken", "packageGrams": 500, "unit": "G", "source": "OPENFOODFACTS"}]}
                 """);
+
+        assertThatThrownBy(() -> loader.load(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("off:5000000000017");
+        assertThat(count("SELECT count(*) FROM product")).isZero();
+    }
+
+    @Test
+    void priceWithoutScrapedAtAbortsWithProductKey() throws IOException {
+        Path file = seedWith("\"sourceName\": \"off\", \"scrapedAt\": \"2026-12-01T10:00:00Z\", ",
+                "\"sourceName\": \"off\", ");
 
         assertThatThrownBy(() -> loader.load(file))
                 .isInstanceOf(IllegalStateException.class)
