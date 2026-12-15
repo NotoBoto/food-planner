@@ -37,9 +37,19 @@ class JdbcReviewRepository implements ReviewRepository {
     /** Höchstzahl offener Kandidaten je Block (§5.3). */
     static final int MAX_CANDIDATES = 5;
 
-    /** Eine Zeile ist Review-Arbeit, solange sie einen offenen Kandidaten hat. Alias {@code si} für die Zeile. */
+    /**
+     * Eine Zeile ist Review-Arbeit, solange sie einen offenen Kandidaten hat. {@code RESOLVED} und {@code NOT_FOOD} sind
+     * es nie (§4.2), auch wenn noch Kandidaten offen sind. {@code NO_MATCH} bleibt drin, damit eine Zeile mit einem von
+     * Hand verknüpften Kandidaten erscheint. Alias {@code si} für die Zeile.
+     */
     private static final String HAS_OPEN_CANDIDATE = """
+            si.search_state NOT IN ('RESOLVED', 'NOT_FOOD') AND \
             EXISTS (SELECT 1 FROM off_candidate oc WHERE oc.scraped_item_id = si.id AND oc.status = 'PENDING')""";
+
+    /** Ob die Zeile einen offenen, von Hand verknüpften Kandidaten hat. */
+    private static final String HAS_MANUAL = """
+            EXISTS (SELECT 1 FROM off_candidate oc \
+            WHERE oc.scraped_item_id = si.id AND oc.status = 'PENDING' AND oc.is_manual)""";
 
     /** Konfidenz des besten offenen Kandidaten; {@code max} übergeht von Hand verknüpfte ohne Konfidenz. */
     private static final String BEST_CONFIDENCE = """
@@ -62,7 +72,8 @@ class JdbcReviewRepository implements ReviewRepository {
             params.put("category", filter.category());
         }
         String hits = "SELECT si.id, si.raw_name, si.price_cents, si.url, si.image_url, si.unit, "
-                + BEST_CONFIDENCE + " AS best_confidence FROM scraped_item si WHERE "
+                + BEST_CONFIDENCE + " AS best_confidence, " + HAS_MANUAL + " AS has_manual"
+                + " FROM scraped_item si WHERE "
                 + String.join(" AND ", conditions);
         // Erst außerhalb filtern, damit der Unterabfragewert nur einmal je Zeile entsteht.
         String where = "";
@@ -75,8 +86,10 @@ class JdbcReviewRepository implements ReviewRepository {
         long[] total = {0};
         Map<Long, BlockRow> rows = new LinkedHashMap<>();
         jdbc.sql(with + "SELECT *, count(*) OVER () AS total_count FROM hits" + where
-                        // Zeilen ohne Konfidenz (nur von Hand verknüpfte Kandidaten) stehen am Ende.
-                        + " ORDER BY best_confidence DESC NULLS LAST, id LIMIT :pageSize OFFSET :offset")
+                        // Von Hand verknüpfte zuerst: Jemand hat gerade in „Ohne Treffer“ eine URL eingefügt und
+                        // will den Block gleich übernehmen. Danach nach Konfidenz, Zeilen ohne am Ende.
+                        + " ORDER BY has_manual DESC, best_confidence DESC NULLS LAST, id"
+                        + " LIMIT :pageSize OFFSET :offset")
                 .params(params)
                 .param("pageSize", page.pageSize())
                 .param("offset", page.offset())

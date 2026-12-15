@@ -5,8 +5,8 @@ import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Ein offener Kandidat aus Open Food Facts zu einer gescrapten Zeile (§5.4). Nährwerte pro 100 g auf eine
- * Nachkommastelle gerundet.
+ * Ein offener Kandidat aus Open Food Facts zu einer gescrapten Zeile (§5.4). Nährwerte pro 100 g, bei einer Zeile mit
+ * {@code unit = ML} pro 100 ml, auf eine Nachkommastelle gerundet.
  *
  * @param name                        Produktname bei Open Food Facts; dort nicht immer gesetzt
  * @param packageGrams                Packungsgröße aus Open Food Facts, sonst die aus dem Aldi-Namen; {@code null},

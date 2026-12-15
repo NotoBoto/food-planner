@@ -192,21 +192,40 @@ class AdminReviewEndpointTest {
     }
 
     @Test
-    void manualCandidateComesFirstAndHasNoConfidence() throws Exception {
+    void blocksWithManualCandidateComeFirst() throws Exception {
         long scored = data.item("Mit Score").insert();
-        data.candidate(scored, "a", "0.6", 1).insert();
+        data.candidate(scored, "a", "0.95", 1).insert();
         long linked = data.item("Von Hand verknüpft").insert();
         data.candidate(linked, "b", "0.7", 1).insert();
         data.candidate(linked, "manuell", "0", 0).manual().insert();
-        long onlyManual = data.item("Nur von Hand").insert();
+        // So sieht eine Zeile aus „Ohne Treffer“ aus, nachdem jemand eine URL eingefügt hat.
+        long onlyManual = data.item("Nur von Hand").searchState("NO_MATCH").insert();
         data.candidate(onlyManual, "nur-manuell", "0", 0).manual().insert();
 
-        // Sortiert wird nach der besten Konfidenz; eine Zeile ganz ohne steht am Ende und fällt aus jedem Filter.
+        // Erst Blöcke mit einem von Hand verknüpften Kandidaten, untereinander nach Konfidenz, eine Zeile ganz ohne
+        // Konfidenz am Ende. Im Block steht der von Hand verknüpfte vorn.
         review().andExpect(jsonPath("$.items[*].scrapedItemId")
-                        .value(contains((int) linked, (int) scored, (int) onlyManual)))
+                        .value(contains((int) linked, (int) onlyManual, (int) scored)))
                 .andExpect(jsonPath("$.items[0].candidates[*].offCode").value(contains("manuell", "b")))
                 .andExpect(jsonPath("$.items[0].candidates[0].confidence").value(nullValue()));
-        review("minConfidence", "0").andExpect(jsonPath("$.totalCount").value(2));
+        // Ohne Konfidenz fällt ein Block aus jedem Konfidenz-Filter.
+        review("minConfidence", "0").andExpect(jsonPath("$.items[*].scrapedItemId")
+                .value(contains((int) linked, (int) scored)));
+    }
+
+    @Test
+    void resolvedAndNotFoodRowsAreNoReviewWork() throws Exception {
+        long open = data.item("Offen").category("Milch").insert();
+        data.candidate(open, "a", "0.8", 1).insert();
+        long resolved = data.item("Schon Produkt").category("Milch").searchState("RESOLVED").insert();
+        data.candidate(resolved, "b", "0.9", 1).insert();
+        long notFood = data.item("Waschmittel").category("Waschmittel").searchState("NOT_FOOD").insert();
+        data.candidate(notFood, "c", "0.9", 1).insert();
+
+        review().andExpect(jsonPath("$.items[*].scrapedItemId").value(contains((int) open)));
+        mockMvc.perform(get("/api/v1/admin/review/categories").header(AdminKeyFilter.HEADER, ReviewTestData.KEY))
+                .andExpect(content().json("""
+                        [{"category":"Milch","count":1}]""", JsonCompareMode.STRICT));
     }
 
     @Test

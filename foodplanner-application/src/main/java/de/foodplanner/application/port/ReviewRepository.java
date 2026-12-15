@@ -9,9 +9,10 @@ import java.util.List;
 public interface ReviewRepository {
 
     /**
-     * Zeilen mit mindestens einem offenen ({@code PENDING}) Kandidaten, je Zeile höchstens fünf offene Kandidaten nach
-     * {@code rank}; von Hand verknüpfte haben keinen Rang und stehen vorn. Die Zeilen sind nach der Konfidenz ihres
-     * besten offenen Kandidaten absteigend sortiert, Zeilen ohne Konfidenz am Ende, bei Gleichstand nach ihrer ID.
+     * Zeilen mit mindestens einem offenen ({@code PENDING}) Kandidaten, außer {@code RESOLVED} und {@code NOT_FOOD}; je
+     * Zeile höchstens fünf offene Kandidaten nach {@code rank}, von Hand verknüpfte haben keinen Rang und stehen vorn.
+     * Zeilen mit einem offenen, von Hand verknüpften Kandidaten stehen zuerst, danach nach der Konfidenz des besten
+     * offenen Kandidaten absteigend, Zeilen ohne Konfidenz am Ende, bei Gleichstand nach ihrer ID.
      */
     PagedResult<ReviewBlock> blocks(ReviewFilter filter, PageRequest page);
 

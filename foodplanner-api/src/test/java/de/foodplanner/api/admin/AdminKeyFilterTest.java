@@ -44,7 +44,7 @@ class AdminKeyFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "falsch", "test-schluessel ", "TEST-SCHLUESSEL", "test-schluessel-und-mehr"})
+    @ValueSource(strings = {"", "falsch", "TEST-SCHLUESSEL", "test-schluessel-und-mehr"})
     void wrongHeaderIs401(String key) throws Exception {
         mockMvc.perform(get("/api/v1/admin/review").header("X-Admin-Key", key))
                 .andExpect(status().isUnauthorized())

@@ -489,13 +489,15 @@ POST /api/v1/admin/unmatched/{itemId}/link
 und bis zu fünf Kandidaten, jeweils mit eigener Konfidenz, Nährwerten, Bild und
 Open-Food-Facts-URL. `UnmatchedRow` hat dieselbe Zeilenform ohne Kandidaten.
 
-Ein Block zeigt seine offenen Kandidaten nach `rank`; ein von Hand verknüpfter
-Kandidat hat keinen Rang und steht vorn. Die Blöcke sind nach der Konfidenz
-ihres besten offenen Kandidaten sortiert, bei Gleichstand nach
-`scrapedItemId`. `minConfidence` (0…1, einschließlich) filtert nach diesem
-besten Kandidaten, und ein Block, der den Filter erfüllt, zeigt alle seine
-offenen Kandidaten. `categories` zählt dieselben Zeilen ohne die Filter; Zeilen
-ohne Kategorie zählen nicht mit.
+Zeilen in `RESOLVED` oder `NOT_FOOD` sind keine Review-Arbeit, auch wenn sie
+offene Kandidaten haben. Ein Block zeigt seine offenen Kandidaten nach `rank`;
+ein von Hand verknüpfter Kandidat hat keinen Rang und steht vorn. Blöcke mit
+einem offenen, von Hand verknüpften Kandidaten stehen zuerst, danach sind die
+Blöcke nach der Konfidenz ihres besten offenen Kandidaten sortiert, bei
+Gleichstand nach `scrapedItemId`. `minConfidence` (0…1, einschließlich) filtert
+nach diesem besten Kandidaten, und ein Block, der den Filter erfüllt, zeigt alle
+seine offenen Kandidaten. `categories` zählt dieselben Zeilen ohne die Filter;
+Zeilen ohne Kategorie zählen nicht mit.
 
 Die **Sammelfreigabe** ist kein blinder Ein-Klick-Durchlauf: Die
 Admin-Oberfläche setzt nur beim bestplatzierten Kandidaten jedes Blocks eine
@@ -509,8 +511,11 @@ Jeder Admin-Endpunkt liegt hinter einem `OncePerRequestFilter` auf
 Schlüssel ergibt **503** (Admin-Zugang ist nicht konfiguriert, also ist nichts
 erreichbar); ein falscher oder fehlender Header ergibt **401**. Spring Security
 wird dafür nicht eingesetzt. Verglichen werden die SHA-256-Werte beider
-Schlüssel, damit die Laufzeit auch die Länge nicht verrät. Weil der Filter vor
-dem `DispatcherServlet` läuft, schreibt er 401 und 503 selbst als `ProblemDetail`.
+Schlüssel, damit die Laufzeit auch die Länge nicht verrät. Leerzeichen am Rand
+von `admin.key` zählen nicht, weil sie nicht zum Header-Wert gehören. Weil der
+Filter vor dem `DispatcherServlet` läuft, schreibt er 401 und 503 selbst als
+`ProblemDetail`; eine 401 trägt `WWW-Authenticate: X-Admin-Key` (RFC 9110), und
+Swagger UI fragt den Schlüssel über „Authorize“ ab.
 
 ### 5.4 DTO-Formen
 
