@@ -673,21 +673,29 @@ Multiplikation dieselbe Einheit steht. Open Food Facts macht dieselbe
 Gleichsetzung. Die tatsächliche Einheit wird in `unit` festgehalten: `ML`, wenn
 irgendeine Nährwertbasis der Seite eine Angabe in Millilitern enthält (z. B.
 `pro 100 ml`, `pro 100ml`, `pro 1 ml` oder `pro Portion (250 ml)`) oder die
-`contentUnit` des Produkts `l` ist; sonst `G`. Für die Einheit des Preispaars
-wird zuerst `contentUnit` ausgewertet (`kg` entspricht `/1 kg`, `l` entspricht
-`/1 l`); fehlt der Wert oder ist er unbekannt (z. B. `sht` oder `kne`), wird
-die Vergleichseinheit aus `comparisonDisplay` gelesen. Auch eine Basis,
-deretwegen die Nährwerte verworfen werden (`pro 1 ml`), zählt: Sie ist das
-Signal für ein Volumenprodukt, und `unit` geht in keine Rechnung ein. Das
-Preispaar steht auch auf Seiten ohne Nährwerttabelle, sodass auch Produkte aus
-dem Open-Food-Facts-Pfad ihre Einheit von Aldi erhalten.
+Vergleichseinheit des Preispaars `/1 l` ist. Eine Vergleichseinheit `/1 kg`
+ergibt `G`. Für die Einheit des Preispaars wird zuerst `contentUnit`
+ausgewertet (`kg` entspricht `/1 kg`, `l` entspricht `/1 l`); fehlt der Wert
+oder ist er unbekannt (z. B. `sht` oder `kne`), wird die Vergleichseinheit aus
+`comparisonDisplay` gelesen. Legen weder diese Quellen noch eine
+Milliliter-Nährwertbasis die Einheit fest, wird zuerst `sellingSize`, dann die
+letzte Größenangabe im Produktnamen ausgewertet; eine Nährwertbasis `pro 100 g`
+allein verhindert diese Ableitung nicht. Auch eine Basis, deretwegen die
+Nährwerte verworfen werden (`pro 1 ml`), zählt: Sie ist das Signal für ein
+Volumenprodukt, und `unit` geht in keine Rechnung ein. Das Preispaar steht auch
+auf Seiten ohne Nährwerttabelle, sodass auch Produkte aus dem
+Open-Food-Facts-Pfad ihre Einheit von Aldi erhalten.
 
 **Packungsgröße**, genaueste Quelle zuerst: aus dem Preispaar
 (`Betrag / Vergleich × 1000`, wenn die Vergleichseinheit `/1 kg` oder `/1 l`
-ist), dann `sellingSize`, dann die Größe im gescrapten Namen. Der Betrag ist der
-Packungspreis `amount` ohne Pfand, weil auch der Grundpreis ohne Pfand
-angegeben wird; `amountRelevant` dient nur als Rückfall, wenn `amount` fehlt. Im
-Namen gilt die letzte Größenangabe, weil Namen die Packungsgröße am Ende tragen
+ist), dann `sellingSize`, dann die Größe im gescrapten Namen. Ausnahme: Ist
+`sellingSize` mit dem Grundpreis vereinbar, der auf ganze Cent gerundet wurde,
+hat `sellingSize` Vorrang. Dafür muss die Menge im Intervall
+`Betrag × 1000 / (Vergleich + 0,5 Cent)` bis
+`Betrag × 1000 / (Vergleich - 0,5 Cent)` liegen. Der Betrag ist der Packungspreis
+`amount` ohne Pfand, weil auch der Grundpreis ohne Pfand angegeben wird;
+`amountRelevant` dient nur als Rückfall, wenn `amount` fehlt. Im Namen gilt die
+letzte Größenangabe, weil Namen die Packungsgröße am Ende tragen
 (`Vollmilch 3,5 % 1 l`); Zugaben ab einem `+` zählen nicht
 (`Kaffee 500 g + 50 g gratis` ist 500 g). Eine Größe unter 1 g oder über
 50 000 g wird verworfen und die nächste Quelle versucht. Die Rechnung aus dem
@@ -1016,24 +1024,28 @@ Zusätzliche Prüfungen direkt auf den 300 aufgelösten Produkt-Teilbäumen:
 `< 0,5 g` kommt auf 13 Seiten vor, `33,8g` ohne Leerzeichen auf keiner Seite und
 `pro 1 ml` auf einer Seite (Apfelsaft). Auf 274 Seiten lassen sich Preispaar und
 `sellingSize` vergleichen; auf keiner weichen sie um mehr als 1 % ab. Die größte
-Abweichung ist rund 0,34 %. Beim Colorwaschmittel ergeben 469 Cent / 232 Cent
-pro kg gerundet 2 022 g gegenüber `sellingSize` 2 025 g (rund 0,15 %).
+Abweichung ist rund 0,34 %. Beim Colorwaschmittel beträgt sie aus dem
+ungerundeten Preispaar (469 Cent / 232 Cent pro kg = 2 021,55 g) gegen
+`sellingSize` (2 025 g) rund 0,17 %; nach Rundung des Preispaares sind es
+2 022 g und rund 0,15 %.
 `contentUnit` ist `kg` auf 165 Seiten, `l` auf 109, fehlt auf 17 und hat auf
 neun Seiten die Werte `sht` oder `kne`. Die 109 `l` stimmen mit den 109
 `/1 l`-Preispaaren überein; der Parser bevorzugt deshalb `contentUnit` für
 bekannte Werte `kg` und `l` und fällt sonst auf `comparisonDisplay` zurück.
 Auf allen 16 Pfandseiten sind `amount` und `amountRelevant` gleich; der
 Pfandtest ändert `amountRelevant` künstlich, damit die Verwendung von `amount`
-unabhängig von diesem zufälligen Gleichstand geprüft wird. Beim Colorwaschmittel
-beträgt die Abweichung aus ungerundetem Preispaar (2 021,55 g) und `sellingSize`
-(2 025 g) rund 0,17 %; nach Rundung des Preispaars sind es 2 022 g und rund
-0,15 %.
+unabhängig von diesem zufälligen Gleichstand geprüft wird.
 
 Die `__NUXT_DATA__`-Payloads enthalten im Mittel 8 505 Einträge (Median 8 507,
 Spanne 8 462–8 541); der Teilbaum `$spdp-product-<sku>` ist auf allen 300 Seiten
 vorhanden. Die Payload-Größe liegt nahe an der früheren Schätzung von 8 600.
 SearchaLicious wurde in diesem Lauf nicht geprüft; das bleibt außerhalb dieses
 Schritts.
+Seiten, die gescrapt wurden, bevor das Schreiben in den Katalog dazukam (#14),
+stehen mit unverändertem `lastmod` in `scraped_page` und würden von einem
+inkrementellen Lauf übersprungen. Auf einer solchen Datenbank läuft
+`scrape aldi` deshalb einmal ohne `--fetch` (Snapshot-Replay) oder mit `--full`;
+beide überspringen nichts.
 
 ## 10. Erweiterungen
 
@@ -1331,9 +1343,12 @@ verglichen.
   ein Fünftel der Lebensmittelzeilen landet im Review (§1.1). Die Sammelauswahl
   über 90% hält diese Warteschlange beherrschbar, ohne die Latte dafür zu senken,
   was eine Freigabe bedeutet.
-- **Nährwerte pro 100 ml werden gespeichert, als wären sie pro 100 g.** Die
-  Arithmetik ist in sich stimmig (§6.1); `unit` beseitigt die einzige sichtbare
-  Folge, das Wort „Gramm" bei Volumenprodukten.
+- **Milliliter werden rechnerisch wie Gramm behandelt.** Bei Nährwerten pro
+  100 ml und einer Packungsgröße in ml kürzt sich die Annahme heraus. Bei
+  Nährwerten pro 100 g und einer Packungsgröße in ml wird dagegen eine Dichte
+  von 1 g/ml unterstellt; besonders bei Eis können die aufsummierten Werte
+  dadurch deutlich zu hoch sein. `unit` kennzeichnet Volumenprodukte nur für
+  die Anzeige und korrigiert diese Rechnung nicht (§6.1).
 - **Kern und Erweiterungen** sind durch die Abgabe Mitte Dezember getrennt. Die
   Erweiterungen sind vollständig beschrieben, damit jede einzeln ergänzt werden
   kann, ohne den Kern umzubauen.

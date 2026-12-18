@@ -157,6 +157,23 @@ class AldiProductParserTest {
     }
 
     @Test
+    void sellingSizeSuppliesVolumeUnitDespiteNutritionBasisPer100g() throws Exception {
+        String html = fixture("choceur-riesen-schokokuesse-300-g-000000000000153034.html");
+        String changed = AldiFixtureSupport.mutateNuxt(html, graph -> {
+            graph.setNull(graph.price(), "comparison");
+            graph.setNull(graph.price(), "comparisonDisplay");
+            graph.setNull(graph.product(), "contentUnit");
+            graph.setSellingSize("1 l");
+        });
+
+        RawProduct product = parser.parse(changed, "x").orElseThrow();
+
+        assertThat(product.nutritionBasis()).isEqualTo("pro 100 g");
+        assertThat(product.packageGrams()).isEqualTo(1000);
+        assertThat(product.unit()).isEqualTo(Unit.ML);
+    }
+
+    @Test
     void sellingSizeIsUsedWhenPricePairIsMissing() throws Exception {
         String html = fixture("weihenstephan-h-milch-3-5-1-l-000000000000203338.html");
         String changed = AldiFixtureSupport.mutateNuxt(html, graph -> {

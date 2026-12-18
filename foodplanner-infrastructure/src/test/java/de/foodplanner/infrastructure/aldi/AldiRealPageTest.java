@@ -81,7 +81,7 @@ class AldiRealPageTest {
                         n("40", "0.6", "1.4", "6"), "pro 100 ml", 1000, Unit.ML, false),
                 new Expected("tandil-colorwaschmittel-2-025-kg-000000000000504879.html",
                         "TANDIL Colorwaschmittel 2,025 kg", 469L, "000000000000504879",
-                        null, null, 2022, Unit.G, true), // Preispaar ergibt 2 022 g; sellingSize nennt 2 025 g.
+                        null, null, 2025, Unit.G, true),
                 new Expected("rheingau-riesling-qba-0-75-l-000000000000154622.html",
                         "ALDI SÜD Rheingau Riesling QbA 0,75 l", 699L, "000000000000154622",
                         null, null, 750, Unit.ML, false));

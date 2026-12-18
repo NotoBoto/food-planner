@@ -1,5 +1,14 @@
 import { http, HttpResponse } from 'msw'
 import type {
+  BulkChooseResult,
+  CategoryCount,
+  Paged,
+  ReviewBlock,
+  ReviewCandidate,
+  ReviewPair,
+  UnmatchedRow,
+} from '../api/adminTypes'
+import type {
   CatalogInfo,
   PagedProductSummaries,
   ProductDetail,
@@ -118,6 +127,137 @@ export function productDetail(productKey: string): ProductDetail {
 }
 
 export const catalogInfo: CatalogInfo = { productCount: 312, lastScrapedAt: '2026-11-17T10:00:00Z' }
+
+/** Ein Kandidat aus Open Food Facts zur Zeile aus reviewBlock() */
+export function candidate(overrides: Partial<ReviewCandidate> = {}): ReviewCandidate {
+  return {
+    id: 88,
+    offCode: '4061458003485',
+    name: 'Milsani Vollmilch',
+    brand: 'Milsani',
+    packageGrams: 1000,
+    packageGramsFromScrapedName: false,
+    confidence: 0.95,
+    offUrl: 'https://world.openfoodfacts.org/product/4061458003485',
+    protein100g: 3.4,
+    fat100g: 3.5,
+    carbs100g: 4.8,
+    kcal100g: 64,
+    imageUrl: 'https://images.openfoodfacts.org/milch.jpg',
+    ...overrides,
+  }
+}
+
+export function reviewBlock(overrides: Partial<ReviewBlock> = {}): ReviewBlock {
+  return {
+    scrapedItemId: 12,
+    rawName: 'MILSANI Vollmilch 3,5 % 1 l',
+    priceCents: 109,
+    sourceUrl: 'https://www.aldi-sued.de/de/p.1001.html',
+    imageUrl: 'https://www.aldi-sued.de/milch.jpg',
+    candidates: [candidate()],
+    ...overrides,
+  }
+}
+
+export function unmatchedRow(overrides: Partial<UnmatchedRow> = {}): UnmatchedRow {
+  return {
+    scrapedItemId: 70,
+    rawName: 'Pils 0,5 l',
+    priceCents: 59,
+    sourceUrl: 'https://www.aldi-sued.de/de/p.7000.html',
+    ...overrides,
+  }
+}
+
+/** Ein Fehler, wie ihn das Backend als ProblemDetail schickt */
+export function problem(status: number, body: { title: string; detail?: string; reason?: string }) {
+  return HttpResponse.json(
+    { status, ...body },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+}
+
+export const ADMIN_KEY = 'test-schluessel'
+
+type AdminData = {
+  /** Der Schlüssel, der auf dem Server eingerichtet ist, null = keiner */
+  key?: string | null
+  blocks?: ReviewBlock[]
+  categories?: CategoryCount[]
+  unmatched?: UnmatchedRow[]
+  pageSize?: number
+}
+
+/**
+ * Nachgebaute Admin-Endpunkte (Spezifikation 5.3). Entschiedene Zeilen verschwinden wie beim echten Server,
+ * und jede Anfrage braucht den Schlüssel: keiner eingerichtet → 503, falscher oder fehlender → 401.
+ */
+export function adminHandlers({
+  key = ADMIN_KEY,
+  blocks = [reviewBlock()],
+  categories = [{ category: 'Milchprodukte', count: 1 }],
+  unmatched = [unmatchedRow()],
+  pageSize = 20,
+}: AdminData = {}) {
+  let openBlocks = blocks
+  let openRows = unmatched
+  const decide = (id: number) => {
+    openBlocks = openBlocks.filter((block) => block.scrapedItemId !== id)
+  }
+  const noContent = () => new HttpResponse(null, { status: 204 })
+
+  function paged<T>(all: T[], request: Request): Paged<T> {
+    const page = Number(new URL(request.url).searchParams.get('page'))
+    return {
+      items: all.slice((page - 1) * pageSize, page * pageSize),
+      page,
+      pageSize,
+      totalCount: all.length,
+      totalPages: Math.ceil(all.length / pageSize),
+    }
+  }
+
+  return [
+    // Ohne Rückgabe geht die Anfrage an den nächsten passenden Handler weiter.
+    http.all('*/api/v1/admin/*', ({ request }) => {
+      if (key === null) {
+        return problem(503, { title: 'Admin-Zugang nicht eingerichtet' })
+      }
+      if (request.headers.get('X-Admin-Key') !== key) {
+        return problem(401, { title: 'Nicht angemeldet' })
+      }
+    }),
+    http.get('*/api/v1/admin/review', ({ request }) =>
+      HttpResponse.json(paged(openBlocks, request)),
+    ),
+    http.get('*/api/v1/admin/review/categories', () => HttpResponse.json(categories)),
+    http.post('*/api/v1/admin/review/bulk-choose', async ({ request }) => {
+      const { pairs } = (await request.json()) as { pairs: ReviewPair[] }
+      pairs.forEach((pair) => decide(pair.scrapedItemId))
+      return HttpResponse.json<BulkChooseResult>({
+        approvedCount: pairs.length,
+        refusedCount: 0,
+        outcomes: pairs.map((pair) => ({ ...pair, result: 'APPROVED' })),
+      })
+    }),
+    http.post('*/api/v1/admin/review/:itemId/choose', ({ params }) => {
+      decide(Number(params.itemId))
+      return noContent()
+    }),
+    http.post('*/api/v1/admin/review/:itemId/none', ({ params }) => {
+      decide(Number(params.itemId))
+      return noContent()
+    }),
+    http.get('*/api/v1/admin/unmatched', ({ request }) =>
+      HttpResponse.json(paged(openRows, request)),
+    ),
+    http.post('*/api/v1/admin/unmatched/:itemId/link', ({ params }) => {
+      openRows = openRows.filter((row) => row.scrapedItemId !== Number(params.itemId))
+      return noContent()
+    }),
+  ]
+}
 
 export const defaultHandlers = [
   http.get('*/api/v1/catalog/info', () => HttpResponse.json(catalogInfo)),
