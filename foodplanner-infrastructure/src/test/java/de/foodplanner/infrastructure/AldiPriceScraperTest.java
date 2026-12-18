@@ -15,6 +15,7 @@ import de.foodplanner.application.PriceScraper.ScrapeReport;
 import de.foodplanner.application.PriceScraper.SnapshotReport;
 import de.foodplanner.application.ScrapedPage;
 import de.foodplanner.application.ScrapedPageRepository;
+import de.foodplanner.application.ScrapedProductPage;
 import de.foodplanner.domain.RawProduct;
 import de.foodplanner.infrastructure.aldi.AldiProductParser;
 import java.io.IOException;
@@ -26,6 +27,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +36,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +44,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class AldiPriceScraperTest {
+
+    /** Für Tests, in denen nur Abruf und Snapshot zählen, nicht das Schreiben. */
+    private static final Consumer<ScrapedProductPage> IGNORE = page -> { };
 
     @TempDir
     Path snapshotDir;
@@ -78,7 +84,7 @@ class AldiPriceScraperTest {
         stubFor(get(urlEqualTo("/robots.txt")).willReturn(aResponse()
                 .withBody("User-agent: *\nDisallow: /sitemap_products.xml\n")));
 
-        assertThatThrownBy(() -> scraper.scrape(false))
+        assertThatThrownBy(() -> scraper.scrape(false, IGNORE))
                 .hasMessageContaining("robots.txt verbietet");
         server.verify(0, getRequestedFor(urlEqualTo("/product/1")));
     }
@@ -95,7 +101,7 @@ class AldiPriceScraperTest {
                         </urlset>
                         """.formatted(server.baseUrl()))));
 
-        assertThatThrownBy(() -> scraper.scrape(false))
+        assertThatThrownBy(() -> scraper.scrape(false, IGNORE))
                 .hasMessageContaining("robots.txt verbietet");
         server.verify(0, getRequestedFor(urlEqualTo("/product/1")));
     }
@@ -112,7 +118,7 @@ class AldiPriceScraperTest {
                         """.formatted(server.baseUrl()))));
         stubFor(get(urlEqualTo("/product/1")).willReturn(aResponse().withStatus(200)));
 
-        assertThat(scraper.scrape(false).fetched()).isEqualTo(1);
+        assertThat(scraper.scrape(false, IGNORE).fetched()).isEqualTo(1);
         server.verify(1, getRequestedFor(urlEqualTo("/product/1")));
     }
 
@@ -132,7 +138,7 @@ class AldiPriceScraperTest {
         stubFor(get(urlEqualTo("/product/1")).willReturn(aResponse().withBody("<html>one</html>")));
         stubFor(get(urlEqualTo("/product/2")).willReturn(aResponse().withStatus(404)));
 
-        assertThat(scraper.scrape(true)).isEqualTo(
+        assertThat(scraper.scrape(true, IGNORE)).isEqualTo(
                 new ScrapeReport(2, 1, 0, 1));
 
         AldiPriceSnapshotStore.Snapshot snapshot = snapshots.readLatest();
@@ -161,7 +167,7 @@ class AldiPriceScraperTest {
                 List.of(productUrl.toString(), server.baseUrl() + "/product/2"),
                 new ScrapeReport(2, 1, 0, 1));
 
-        assertThat(scraper.scrapeFromLatestSnapshot()).isEqualTo(
+        assertThat(scraper.scrapeFromLatestSnapshot(IGNORE)).isEqualTo(
                 new SnapshotReport(
                         "aldi-prices-20260101T000000.000000000Z.json.gz",
                         "2026-01-01T00:00:00Z", 1));
@@ -192,8 +198,31 @@ class AldiPriceScraperTest {
     }
 
     @Test
+    void snapshotReplayHandsEveryParsedPageOnWithItsPageUrlAndFetchTime() throws Exception {
+        String html = Files.readString(
+                Path.of("src", "test", "resources", "fixtures", "aldi", "milch-100ml.html"));
+        URI productUrl = URI.create("https://www.aldi-sued.de/produkt/milch-100ml");
+        snapshots.write(List.of(
+                        new AldiPriceSnapshotStore.SnapshotPage(productUrl.toString(), null, "2026-01-01T00:00:00Z", html),
+                        new AldiPriceSnapshotStore.SnapshotPage(server.baseUrl() + "/kaputt", null,
+                                "2026-01-01T00:00:00Z", "<html>kein Produkt</html>")),
+                List.of(productUrl.toString()),
+                new ScrapeReport(2, 2, 0, 0));
+        List<ScrapedProductPage> handedOn = new ArrayList<>();
+
+        scraper.scrapeFromLatestSnapshot(handedOn::add);
+
+        assertThat(handedOn).singleElement().satisfies(page -> {
+            assertThat(page.pageUrl()).isEqualTo(productUrl);
+            assertThat(page.fetchedAt()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+            assertThat(page.product()).isEqualTo(new AldiProductParser().parse(html, productUrl.toString()).orElseThrow());
+        });
+        assertThat(pages).containsKey(productUrl);
+    }
+
+    @Test
     void missingSnapshotFailsWithAnActionableMessage() {
-        assertThatThrownBy(scraper::scrapeFromLatestSnapshot)
+        assertThatThrownBy(() -> scraper.scrapeFromLatestSnapshot(IGNORE))
                 .hasMessageContaining("Kein Aldi-Snapshot")
                 .hasMessageContaining("--fetch");
         server.verify(0, getRequestedFor(anyUrl()));
@@ -216,7 +245,7 @@ class AldiPriceScraperTest {
     void repeatedTooManyRequestsForRobotsTxtAbortsBeforeSitemap() {
         stubFor(get(urlEqualTo("/robots.txt")).willReturn(aResponse().withStatus(429)));
 
-        assertThatThrownBy(() -> scraper.scrape(false))
+        assertThatThrownBy(() -> scraper.scrape(false, IGNORE))
                 .hasMessageContaining("HTTP 429");
         server.verify(0, getRequestedFor(urlEqualTo("/sitemap_products.xml")));
         server.verify(0, getRequestedFor(urlEqualTo("/product/1")));
@@ -248,12 +277,75 @@ class AldiPriceScraperTest {
                 List.of(existing.url().toString()),
                 new ScrapeReport(1, 1, 0, 0));
 
-        assertThat(scraper.scrape(false)).isEqualTo(new ScrapeReport(2, 1, 1, 0));
-        scraper.scrape(false);
+        assertThat(scraper.scrape(false, IGNORE)).isEqualTo(new ScrapeReport(2, 1, 1, 0));
+        scraper.scrape(false, IGNORE);
         server.verify(2, getRequestedFor(urlEqualTo("/product/2")));
         assertThat(snapshots.readLatest().pages())
                 .extracting(AldiPriceSnapshotStore.SnapshotPage::url)
                 .contains(server.baseUrl() + "/product/1");
+    }
+
+    @Test
+    void aFailedWriteNeitherAbortsTheRunNorMarksThePageDone() throws IOException {
+        String html = Files.readString(
+                Path.of("src", "test", "resources", "fixtures", "aldi", "milch-100ml.html"));
+        stubFor(get(urlEqualTo("/robots.txt")).willReturn(aResponse().withStatus(404)));
+        stubFor(get(urlEqualTo("/sitemap_products.xml")).willReturn(aResponse()
+                .withBody("""
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                          <url><loc>%s/product/1</loc><lastmod>2026-01-01T00:00:00Z</lastmod></url>
+                          <url><loc>%s/product/2</loc><lastmod>2026-01-01T00:00:00Z</lastmod></url>
+                        </urlset>
+                        """.formatted(server.baseUrl(), server.baseUrl()))));
+        stubFor(get(urlEqualTo("/product/1")).willReturn(aResponse().withBody(html)));
+        stubFor(get(urlEqualTo("/product/2")).willReturn(aResponse().withBody(html)));
+        URI failing = URI.create(server.baseUrl() + "/product/1");
+        URI working = URI.create(server.baseUrl() + "/product/2");
+        List<URI> written = new ArrayList<>();
+
+        ScrapeReport first = scraper.scrape(false, page -> {
+            if (page.pageUrl().equals(failing)) {
+                throw new IllegalStateException("Constraint verletzt");
+            }
+            synchronized (written) {
+                written.add(page.pageUrl());
+            }
+        });
+
+        assertThat(first).isEqualTo(new ScrapeReport(2, 2, 0, 0));
+        assertThat(written).containsExactly(working);
+        assertThat(pages).containsKey(working).doesNotContainKey(failing);
+
+        written.clear();
+        assertThat(scraper.scrape(false, page -> written.add(page.pageUrl()))).isEqualTo(new ScrapeReport(2, 1, 1, 0));
+        assertThat(written).containsExactly(failing);
+        server.verify(2, getRequestedFor(urlEqualTo("/product/1")));
+        server.verify(1, getRequestedFor(urlEqualTo("/product/2")));
+    }
+
+    @Test
+    void aFailedWriteDuringSnapshotReplayDoesNotStopTheOtherPages() throws IOException {
+        String html = Files.readString(
+                Path.of("src", "test", "resources", "fixtures", "aldi", "milch-100ml.html"));
+        URI failing = URI.create("https://www.aldi-sued.de/produkt/a");
+        URI working = URI.create("https://www.aldi-sued.de/produkt/b");
+        snapshots.write(List.of(
+                        new AldiPriceSnapshotStore.SnapshotPage(failing.toString(), null, "2026-01-01T00:00:00Z", html),
+                        new AldiPriceSnapshotStore.SnapshotPage(working.toString(), null, "2026-01-01T00:00:00Z", html)),
+                List.of(failing.toString(), working.toString()),
+                new ScrapeReport(2, 2, 0, 0));
+        List<URI> written = new ArrayList<>();
+
+        scraper.scrapeFromLatestSnapshot(page -> {
+            if (page.pageUrl().equals(failing)) {
+                throw new IllegalStateException("Constraint verletzt");
+            }
+            written.add(page.pageUrl());
+        });
+
+        assertThat(written).containsExactly(working);
+        assertThat(pages).containsKey(working).doesNotContainKey(failing);
     }
 
     @Test
@@ -268,8 +360,8 @@ class AldiPriceScraperTest {
                         """.formatted(server.baseUrl()))));
         stubFor(get(urlEqualTo("/product/1")).willReturn(aResponse().withBody("<html>product 1</html>")));
 
-        assertThat(scraper.scrape(true).fetched()).isEqualTo(1);
-        assertThat(scraper.scrape(false)).isEqualTo(new ScrapeReport(1, 0, 1, 0));
+        assertThat(scraper.scrape(true, IGNORE).fetched()).isEqualTo(1);
+        assertThat(scraper.scrape(false, IGNORE)).isEqualTo(new ScrapeReport(1, 0, 1, 0));
 
         AldiPriceSnapshotStore.Snapshot latest = snapshots.readLatest();
         assertThat(latest.generatedAt()).isEqualTo("2026-01-01T00:00:00.000000001Z");
@@ -293,7 +385,7 @@ class AldiPriceScraperTest {
         stubFor(get(urlEqualTo("/product/1")).willReturn(aResponse().withBody("<html>saved</html>")));
         stubFor(get(urlEqualTo("/product/2")).willReturn(aResponse().withStatus(400)));
 
-        assertThatThrownBy(() -> scraper.scrape(true))
+        assertThatThrownBy(() -> scraper.scrape(true, IGNORE))
                 .hasMessageContaining("HTTP 400");
 
         assertThat(snapshots.readLatest().pages()).singleElement()
@@ -332,7 +424,7 @@ class AldiPriceScraperTest {
                         server.baseUrl() + "/product/5", null, "2026-01-01T00:00:00Z", "previous")),
                 List.of(server.baseUrl() + "/product/5"), new ScrapeReport(1, 1, 0, 0));
 
-        assertThatThrownBy(() -> scraper.scrape(true)).hasMessageContaining("HTTP 403");
+        assertThatThrownBy(() -> scraper.scrape(true, IGNORE)).hasMessageContaining("HTTP 403");
 
         assertThat(gateWaitStarted.getCount()).isZero();
         server.verify(0, getRequestedFor(urlEqualTo("/product/5")));
@@ -364,7 +456,7 @@ class AldiPriceScraperTest {
         AtomicBoolean interruptRestored = new AtomicBoolean();
         Thread scrapeThread = Thread.ofPlatform().start(() -> {
             try {
-                scraper.scrape(true);
+                scraper.scrape(true, IGNORE);
             } catch (Throwable exception) {
                 failure.set(exception);
                 interruptRestored.set(Thread.currentThread().isInterrupted());
@@ -399,7 +491,7 @@ class AldiPriceScraperTest {
                 Instant.parse("2026-01-01T00:00:00Z"),
                 Instant.parse("2026-01-01T00:00:00Z")));
 
-        assertThat(scraper.scrape(true).fetched()).isEqualTo(1);
+        assertThat(scraper.scrape(true, IGNORE).fetched()).isEqualTo(1);
         server.verify(1, getRequestedFor(urlEqualTo("/product/1")));
     }
 
@@ -418,7 +510,7 @@ class AldiPriceScraperTest {
         stubFor(get(urlEqualTo("/product/1")).willReturn(aResponse().withStatus(404)));
         stubFor(get(urlEqualTo("/product/2")).willReturn(aResponse().withStatus(200)));
 
-        assertThat(scraper.scrape(false)).isEqualTo(
+        assertThat(scraper.scrape(false, IGNORE)).isEqualTo(
                 new ScrapeReport(2, 1, 0, 1));
     }
 
@@ -455,6 +547,16 @@ class AldiPriceScraperTest {
         @Override
         public void save(ScrapedPage page) {
             pages.put(page.url(), page);
+        }
+
+        @Override
+        public Optional<Long> boundProductId(URI url) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void bind(URI url, long productId, Instant fetchedAt) {
+            throw new UnsupportedOperationException();
         }
     }
 }
