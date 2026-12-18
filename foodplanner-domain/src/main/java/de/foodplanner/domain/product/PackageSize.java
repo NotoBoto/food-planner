@@ -15,8 +15,13 @@ import de.foodplanner.domain.NumberParseException;
  * Packungsgröße in ganzen Gramm (§6.1). Milliliter zählen als Gramm, Liter als Kilogramm; die tatsächliche Einheit
  * steht in {@link Unit} und geht hier nicht ein (§4.4).
  *
- * <p>Quellen, genaueste zuerst: Preispaar, {@code sellingSize}, Größe im gescrapten Namen. Eine Größe außerhalb von
- * {@value #MIN_GRAMS}…{@value #MAX_GRAMS} g wird verworfen und die nächste Quelle versucht.
+ * <p>Quellen, genaueste zuerst: {@code sellingSize}, wenn sie zum Preispaar passt; das Preispaar; {@code sellingSize};
+ * Größe im gescrapten Namen. Eine Größe außerhalb von {@value #MIN_GRAMS}…{@value #MAX_GRAMS} g wird verworfen und
+ * die nächste Quelle versucht.
+ *
+ * <p>Zum Preispaar passt {@code sellingSize}, wenn sie im Rundungsintervall
+ * {@code Betrag × 1000 / (Vergleich + 0,5)} … {@code Betrag × 1000 / (Vergleich − 0,5)} liegt: Aldi rundet den
+ * Grundpreis auf ganze Cent, die Rückrechnung landet daher oft knapp neben der Angabe der Seite (399 statt 400 g).
  */
 public final class PackageSize {
 
@@ -52,9 +57,14 @@ public final class PackageSize {
      */
     public static Optional<Integer> resolve(Long amountCents, Long comparisonCents, String comparisonUnit,
             String sellingSize, String name) {
-        return fromPricePair(amountCents, comparisonCents, comparisonUnit)
-                .or(() -> fromText(sellingSize))
-                .or(() -> fromText(name));
+        Optional<Integer> pricePair = fromPricePair(amountCents, comparisonCents, comparisonUnit);
+        if (pricePair.isPresent()) {
+            return lastSize(sellingSize)
+                    .filter(size -> withinRounding(size.grams(), amountCents, comparisonCents))
+                    .flatMap(size -> plausible(size.grams()))
+                    .or(() -> pricePair);
+        }
+        return fromText(sellingSize).or(() -> fromText(name));
     }
 
     /**
@@ -62,11 +72,7 @@ public final class PackageSize {
      * {@code BigDecimal}, gerundet auf ganze Gramm ({@code HALF_UP}).
      */
     public static Optional<Integer> fromPricePair(Long amountCents, Long comparisonCents, String comparisonUnit) {
-        if (amountCents == null || comparisonCents == null || amountCents <= 0 || comparisonCents <= 0) {
-            return Optional.empty();
-        }
-        String unit = ProductText.normalize(comparisonUnit);
-        if (!unit.equals("1 kg") && !unit.equals("1 l")) {
+        if (!usablePricePair(amountCents, comparisonCents, comparisonUnit)) {
             return Optional.empty();
         }
         BigDecimal grams = BigDecimal.valueOf(amountCents)
@@ -75,24 +81,67 @@ public final class PackageSize {
         return plausible(grams);
     }
 
+    /** Ein Preispaar mit positivem Betrag und Vergleich und der Vergleichseinheit {@code 1 kg} oder {@code 1 l}. */
+    private static boolean usablePricePair(Long amountCents, Long comparisonCents, String comparisonUnit) {
+        if (amountCents == null || comparisonCents == null || amountCents <= 0 || comparisonCents <= 0) {
+            return false;
+        }
+        String unit = ProductText.normalize(comparisonUnit);
+        return unit.equals("1 kg") || unit.equals("1 l");
+    }
+
+    /**
+     * Ob {@code grams} zum Preispaar passt: {@code Betrag × 1000 / (Vergleich + 0,5) ≤ grams ≤
+     * Betrag × 1000 / (Vergleich − 0,5)}, also jede Größe, deren auf ganze Cent gerundeter Grundpreis der angezeigte
+     * sein kann. Geprüft wird über die gleichwertige Form {@code (Vergleich − 0,5) × grams ≤ Betrag × 1000 ≤
+     * (Vergleich + 0,5) × grams}, ohne Division.
+     */
+    private static boolean withinRounding(BigDecimal grams, long amountCents, long comparisonCents) {
+        BigDecimal amount = BigDecimal.valueOf(amountCents).multiply(THOUSAND);
+        BigDecimal half = new BigDecimal("0.5");
+        BigDecimal comparison = BigDecimal.valueOf(comparisonCents);
+        return comparison.subtract(half).multiply(grams).compareTo(amount) <= 0
+                && comparison.add(half).multiply(grams).compareTo(amount) >= 0;
+    }
+
     /**
      * Die letzte Größenangabe im Text, z. B. {@code 400 g}, {@code 2,025 kg}, {@code 1 l} oder {@code 6 x 1,5 l}.
      * Die letzte, weil Namen die Packungsgröße am Ende tragen ({@code Vollmilch 3,5 % 1 l}).
      * Zugaben hinter einem {@code +} zählen nicht: {@code Kaffee 500 g + 50 g gratis} ist 500 g.
      */
     public static Optional<Integer> fromText(String text) {
+        return lastSize(text).flatMap(size -> plausible(size.grams()));
+    }
+
+    /**
+     * Einheit der Größe, die {@link #fromText} liest: {@code ML} bei {@code ml} oder {@code l}, {@code G} bei
+     * {@code g} oder {@code kg}. Leer, wenn der Text keine plausible Größe enthält.
+     */
+    static Optional<Unit> unitFromText(String text) {
+        return lastSize(text)
+                .filter(size -> plausible(size.grams()).isPresent())
+                .map(size -> size.volume() ? Unit.ML : Unit.G);
+    }
+
+    /** Die letzte Größenangabe im Text, ungerundet, ohne Zugaben hinter einem {@code +}. */
+    private static Optional<Size> lastSize(String text) {
         if (text == null || text.isBlank()) {
             return Optional.empty();
         }
         Matcher matcher = SIZE.matcher(withoutExtras(ProductText.plainSpaces(text)));
-        BigDecimal last = null;
+        Size last = null;
         while (matcher.find()) {
             BigDecimal grams = toGrams(matcher);
             if (grams != null) {
-                last = grams;
+                String unit = matcher.group(3).toLowerCase(Locale.ROOT);
+                last = new Size(grams, unit.equals("ml") || unit.equals("l"));
             }
         }
-        return last == null ? Optional.empty() : plausible(last);
+        return Optional.ofNullable(last);
+    }
+
+    /** Eine gelesene Größe: Menge in Gramm bzw. Millilitern, ungerundet, und ob sie in {@code ml}/{@code l} stand. */
+    private record Size(BigDecimal grams, boolean volume) {
     }
 
     /** Schneidet Zugaben ab: alles ab dem ersten {@code +}. */

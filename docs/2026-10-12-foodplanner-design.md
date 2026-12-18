@@ -672,24 +672,38 @@ Größe in Millilitern stimmt die Summe, weil auf beiden Seiten der
 Multiplikation dieselbe Einheit steht. Open Food Facts macht dieselbe
 Gleichsetzung. Die tatsächliche Einheit wird in `unit` festgehalten: `ML`, wenn
 irgendeine Nährwertbasis der Seite eine Angabe in Millilitern enthält (z. B.
-`pro 100 ml`, `pro 100ml`, `pro 1 ml` oder `pro Portion (250 ml)`) oder die
-Vergleichseinheit des Preises `/1 l` ist, sonst `G`. Auch eine Basis, deretwegen
-die Nährwerte verworfen werden (`pro 1 ml`), zählt: Sie ist das Signal für ein
-Volumenprodukt, und `unit` geht in keine Rechnung ein. Das Preispaar steht auch
-auf Seiten ohne Nährwerttabelle, sodass auch Produkte aus dem
-Open-Food-Facts-Pfad ihre Einheit von Aldi erhalten.
+`pro 100 ml`, `pro 100ml`, `pro 1 ml` oder `pro Portion (250 ml)`); sonst
+entscheidet die Vergleichseinheit des Preises (`/1 l` → `ML`, `/1 kg` → `G`);
+fehlt auch sie, die Einheit der Größe in `sellingSize`, dann im gescrapten Namen
+(`ml`/`l` → `ML`, `g`/`kg` → `G`); sonst `G`. So wird „Eisschale Vanille 1 l"
+ohne Preispaar `ML` wie dieselbe Sorte in der größeren Packung, während
+„Essigessenz 400 ml" mit Grundpreis `/1 kg` `G` bleibt, weil die Seite selbst
+Gramm angibt. Auch eine Basis, deretwegen die Nährwerte verworfen werden
+(`pro 1 ml`), zählt: Sie ist das Signal für ein Volumenprodukt, und `unit` geht
+in keine Rechnung ein. Das Preispaar steht auch auf Seiten ohne Nährwerttabelle,
+sodass auch Produkte aus dem Open-Food-Facts-Pfad ihre Einheit von Aldi
+erhalten.
 
-**Packungsgröße**, genaueste Quelle zuerst: aus dem Preispaar
-(`Betrag / Vergleich × 1000`, wenn die Vergleichseinheit `/1 kg` oder `/1 l`
-ist), dann `sellingSize`, dann die Größe im gescrapten Namen. Der Betrag ist der
+**Packungsgröße**, genaueste Quelle zuerst: `sellingSize`, wenn sie zum
+Preispaar passt; sonst das Preispaar (`Betrag / Vergleich × 1000`, wenn die
+Vergleichseinheit `/1 kg` oder `/1 l` ist); ohne Preispaar `sellingSize`, dann
+die Größe im gescrapten Namen. Aldi rundet den Grundpreis auf ganze Cent, die
+Rückrechnung landet daher oft knapp neben der Angabe der Seite (399 statt 400 g
+beim Brot, 2 022 statt 2 025 g beim Waschmittel). Zum Preispaar passt
+`sellingSize`, wenn sie im Rundungsintervall
+`Betrag × 1000 / (Vergleich + 0,5)` … `Betrag × 1000 / (Vergleich − 0,5)`
+liegt (Grenzen eingeschlossen); dann ist sie die genauere Quelle. Liegt sie
+außerhalb, gilt das Preispaar, weil die Größenangabe dann zu einer anderen
+Packung gehört oder falsch ist. Der Betrag ist der
 Packungspreis `amount` ohne Pfand, weil auch der Grundpreis ohne Pfand
 angegeben wird; `amountRelevant` dient nur als Rückfall, wenn `amount` fehlt. Im
 Namen gilt die letzte Größenangabe, weil Namen die Packungsgröße am Ende tragen
 (`Vollmilch 3,5 % 1 l`); Zugaben ab einem `+` zählen nicht
 (`Kaffee 500 g + 50 g gratis` ist 500 g). Eine Größe unter 1 g oder über
 50 000 g wird verworfen und die nächste Quelle versucht. Die Rechnung aus dem
-Preispaar läuft in `BigDecimal` und wird auf ganze Gramm gerundet
-(`RoundingMode.HALF_UP`).
+Preispaar und der Vergleich mit dem Rundungsintervall laufen in `BigDecimal`;
+die gewählte Größe wird auf ganze Gramm gerundet (`RoundingMode.HALF_UP`, also
+`211,5 g` → 212).
 
 Jede Zeile wird anschließend validiert (Preis 1…100 000 Cent, nichtleerer Name
 mit höchstens 300 Zeichen, URL mit höchstens 1000), und Zeilen in einer
@@ -1290,6 +1304,12 @@ verglichen.
 - **Nährwerte pro 100 ml werden gespeichert, als wären sie pro 100 g.** Die
   Arithmetik ist in sich stimmig (§6.1); `unit` beseitigt die einzige sichtbare
   Folge, das Wort „Gramm" bei Volumenprodukten.
+- **Nährwerte pro 100 g bei einer Packung in Millilitern werden mit
+  1 ml = 1 g gerechnet.** Hier stehen die beiden Seiten der Multiplikation in
+  verschiedenen Einheiten, der Ausgleich aus §6.1 greift nicht, und die Summe
+  weicht um die Dichte ab (Spirituosen leichter, Eis schwerer als Wasser). Im
+  ersten Live-Lauf betraf das 17 Seiten, u. a. Spirituosen und Eis. Eine
+  Umrechnung über eine Dichte ist bewusst nicht vorgesehen.
 - **Kern und Erweiterungen** sind durch die Abgabe Mitte Dezember getrennt. Die
   Erweiterungen sind vollständig beschrieben, damit jede einzeln ergänzt werden
   kann, ohne den Kern umzubauen.
