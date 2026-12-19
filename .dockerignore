@@ -1,0 +1,8 @@
+**/target
+web
+.git
+.claude
+.idea
+.env
+models
+data/snapshots
