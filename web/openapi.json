@@ -8,6 +8,124 @@
     "url" : "/"
   } ],
   "paths" : {
+    "/api/v1/admin/review" : {
+      "get" : {
+        "operationId" : "review",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "category",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "minConfidence",
+          "required" : false,
+          "schema" : {
+            "type" : "number"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 1
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedResultReviewBlock"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "adminKey" : [ ]
+        } ],
+        "tags" : [ "admin-review-controller" ]
+      }
+    },
+    "/api/v1/admin/review/categories" : {
+      "get" : {
+        "operationId" : "reviewCategories",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CategoryCount"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "adminKey" : [ ]
+        } ],
+        "tags" : [ "admin-review-controller" ]
+      }
+    },
+    "/api/v1/admin/unmatched" : {
+      "get" : {
+        "operationId" : "unmatched",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 1
+          }
+        }, {
+          "in" : "query",
+          "name" : "pageSize",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedResultUnmatchedRow"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "adminKey" : [ ]
+        } ],
+        "tags" : [ "admin-unmatched-controller" ]
+      }
+    },
     "/api/v1/catalog/info" : {
       "get" : {
         "operationId" : "info",
@@ -233,6 +351,19 @@
         },
         "required" : [ "lastScrapedAt", "productCount" ]
       },
+      "CategoryCount" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "category", "count" ]
+      },
       "GoalProgress" : {
         "type" : "object",
         "properties" : {
@@ -376,6 +507,62 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/ProductSummary"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "items", "page", "pageSize", "totalCount", "totalPages" ]
+      },
+      "PagedResultReviewBlock" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReviewBlock"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "items", "page", "pageSize", "totalCount", "totalPages" ]
+      },
+      "PagedResultUnmatchedRow" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UnmatchedRow"
             }
           },
           "page" : {
@@ -542,6 +729,85 @@
         },
         "required" : [ "brand", "carbs100g", "category", "fat100g", "id", "kcal100g", "name", "packageGrams", "priceCents", "pricePerKgCents", "productKey", "protein100g", "unit" ]
       },
+      "ReviewBlock" : {
+        "type" : "object",
+        "properties" : {
+          "candidates" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReviewCandidate"
+            }
+          },
+          "imageUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "priceCents" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rawName" : {
+            "type" : "string"
+          },
+          "scrapedItemId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sourceUrl" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "candidates", "imageUrl", "priceCents", "rawName", "scrapedItemId", "sourceUrl", "unit" ]
+      },
+      "ReviewCandidate" : {
+        "type" : "object",
+        "properties" : {
+          "brand" : {
+            "type" : [ "string", "null" ]
+          },
+          "carbs100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "confidence" : {
+            "type" : [ "number", "null" ]
+          },
+          "fat100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "imageUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "kcal100g" : {
+            "type" : [ "number", "null" ]
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "offCode" : {
+            "type" : "string"
+          },
+          "offUrl" : {
+            "type" : "string"
+          },
+          "packageGrams" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "packageGramsFromScrapedName" : {
+            "type" : "boolean"
+          },
+          "protein100g" : {
+            "type" : [ "number", "null" ]
+          }
+        },
+        "required" : [ "brand", "carbs100g", "confidence", "fat100g", "id", "imageUrl", "kcal100g", "name", "offCode", "offUrl", "packageGrams", "packageGramsFromScrapedName", "protein100g" ]
+      },
       "ShoppingListSummaryRequest" : {
         "type" : "object",
         "properties" : {
@@ -614,6 +880,33 @@
           }
         },
         "required" : [ "carbs", "fat", "kcal", "priceCents", "priceDifferenceCents", "protein" ]
+      },
+      "UnmatchedRow" : {
+        "type" : "object",
+        "properties" : {
+          "priceCents" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rawName" : {
+            "type" : "string"
+          },
+          "scrapedItemId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sourceUrl" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "priceCents", "rawName", "scrapedItemId", "sourceUrl" ]
+      }
+    },
+    "securitySchemes" : {
+      "adminKey" : {
+        "in" : "header",
+        "name" : "X-Admin-Key",
+        "type" : "apiKey"
       }
     }
   }

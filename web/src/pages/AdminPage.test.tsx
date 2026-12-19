@@ -182,6 +182,43 @@ describe('Zu prüfen', () => {
     expect(within(second).getByText(/Fett – ·/)).toBeInTheDocument()
   })
 
+  it('zeigt Größen und Nährwerte in der Einheit der Zeile, ohne Einheit in Gramm', async () => {
+    const water = reviewBlock({
+      scrapedItemId: 20,
+      rawName: 'Mineralwasser 1,5 l',
+      unit: 'ML',
+      candidates: [candidate({ id: 100, name: 'Wasser', packageGrams: 1500 })],
+    })
+    const rice = reviewBlock({
+      scrapedItemId: 21,
+      rawName: 'Reis 500 g',
+      unit: null,
+      candidates: [candidate({ id: 101, name: 'Reis', packageGrams: 500 })],
+    })
+    mockAdmin({ blocks: [water, rice] })
+    renderRoute('/admin')
+
+    const waterBlock = await findBlock(water)
+    expect(within(waterBlock).getByText('Milsani · 1,5 l')).toBeInTheDocument()
+    expect(within(waterBlock).getByText(/^pro 100 ml:/)).toBeInTheDocument()
+    const riceBlock = await findBlock(rice)
+    expect(within(riceBlock).getByText('Milsani · 500 g')).toBeInTheDocument()
+    expect(within(riceBlock).getByText(/^pro 100 g:/)).toBeInTheDocument()
+  })
+
+  it('nennt einen Kandidaten ohne Namen nach seinem Barcode', async () => {
+    mockAdmin({ blocks: [reviewBlock({ candidates: [candidate({ name: null })] })] })
+    renderRoute('/admin')
+    const block = await findBlock(milk)
+
+    expect(
+      within(block).getByRole('link', { name: 'Ohne Namen (4061458003485)' }),
+    ).toBeInTheDocument()
+    expect(
+      within(block).getByRole('button', { name: 'Ohne Namen (4061458003485) übernehmen' }),
+    ).toBeInTheDocument()
+  })
+
   it('zeigt die Bilder von Zeile und Kandidat als Vorschau am Namen', async () => {
     mockAdmin()
     renderRoute('/admin')
@@ -356,6 +393,22 @@ describe('Sammelfreigabe', () => {
     expect(callsTo('POST review/bulk-choose').map(({ body }) => body)).toEqual([
       { pairs: [{ scrapedItemId: 13, candidateId: 90 }] },
     ])
+  })
+
+  it('zeigt einen von Hand verknüpften Kandidaten ohne Konfidenz und hakt ihn nie an', async () => {
+    const linked = reviewBlock({
+      scrapedItemId: 15,
+      rawName: 'Von Hand verknüpft',
+      candidates: [candidate({ id: 96, name: 'Gewählt', confidence: null })],
+    })
+    mockAdmin({ blocks: [milk, linked] })
+    renderRoute('/admin')
+    const block = await findBlock(linked)
+    expect(within(block).getByText('von Hand')).toBeInTheDocument()
+
+    await userEvent.click(button('Alle ab 90 % auswählen'))
+    expect(within(block).getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Milsani Vollmilch auswählen' })).toBeChecked()
   })
 
   it('zeigt das Ergebnis je Paar, auch wenn die Blöcke nach dem Neuladen weg sind', async () => {

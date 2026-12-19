@@ -489,6 +489,16 @@ POST /api/v1/admin/unmatched/{itemId}/link
 und bis zu fünf Kandidaten, jeweils mit eigener Konfidenz, Nährwerten, Bild und
 Open-Food-Facts-URL. `UnmatchedRow` hat dieselbe Zeilenform ohne Kandidaten.
 
+Zeilen in `RESOLVED` oder `NOT_FOOD` sind keine Review-Arbeit, auch wenn sie
+offene Kandidaten haben. Ein Block zeigt seine offenen Kandidaten nach `rank`;
+ein von Hand verknüpfter Kandidat hat keinen Rang und steht vorn. Blöcke mit
+einem offenen, von Hand verknüpften Kandidaten stehen zuerst, danach sind die
+Blöcke nach der Konfidenz ihres besten offenen Kandidaten sortiert, bei
+Gleichstand nach `scrapedItemId`. `minConfidence` (0…1, einschließlich) filtert
+nach diesem besten Kandidaten, und ein Block, der den Filter erfüllt, zeigt alle
+seine offenen Kandidaten. `categories` zählt dieselben Zeilen ohne die Filter;
+Zeilen ohne Kategorie zählen nicht mit.
+
 Die **Sammelfreigabe** ist kein blinder Ein-Klick-Durchlauf: Die
 Admin-Oberfläche setzt nur beim bestplatzierten Kandidaten jedes Blocks eine
 Checkbox, „Alle ab 90% auswählen" hakt die geeigneten an, der Bearbeiter kann
@@ -500,7 +510,12 @@ Jeder Admin-Endpunkt liegt hinter einem `OncePerRequestFilter` auf
 (`MessageDigest.isEqual`) mit `admin.key` vergleicht. Ein nicht gesetzter
 Schlüssel ergibt **503** (Admin-Zugang ist nicht konfiguriert, also ist nichts
 erreichbar); ein falscher oder fehlender Header ergibt **401**. Spring Security
-wird dafür nicht eingesetzt.
+wird dafür nicht eingesetzt. Verglichen werden die SHA-256-Werte beider
+Schlüssel, damit die Laufzeit auch die Länge nicht verrät. Leerzeichen am Rand
+von `admin.key` zählen nicht, weil sie nicht zum Header-Wert gehören. Weil der
+Filter vor dem `DispatcherServlet` läuft, schreibt er 401 und 503 selbst als
+`ProblemDetail`; eine 401 trägt `WWW-Authenticate: X-Admin-Key` (RFC 9110), und
+Swagger UI fragt den Schlüssel über „Authorize“ ab.
 
 ### 5.4 DTO-Formen
 
@@ -516,7 +531,8 @@ ProductDetail    ProductSummary + offCode, aldiDepartment, aldiUrl, offUrl,
 
 PagedResult<T>   items[], page, pageSize, totalCount, totalPages
 
-ReviewBlock      scrapedItemId, rawName, priceCents, sourceUrl, imageUrl, candidates[]
+ReviewBlock      scrapedItemId, rawName, priceCents, sourceUrl, imageUrl, unit,
+                 candidates[]
 ReviewCandidate  id, offCode, name, brand, packageGrams, packageGramsFromScrapedName,
                  confidence, offUrl, protein100g, fat100g, carbs100g, kcal100g, imageUrl
 UnmatchedRow     scrapedItemId, rawName, priceCents, sourceUrl
@@ -525,6 +541,13 @@ UnmatchedRow     scrapedItemId, rawName, priceCents, sourceUrl
 `pricePerKgCents` ist bei `unit = ML` der Literpreis. `priceHistory` wird nur im
 Detailpfad befüllt (die Suche lädt bewusst nur die aktuellen Preise) und ist
 leer, wenn das Produkt keinen abgelösten Preis hat.
+
+`ReviewBlock.unit` (`G` | `ML`) ist die Einheit der gescrapten Zeile (§6.1) und
+gilt auch für die Packungsgrößen ihrer Kandidaten; fehlt sie, ist sie `null`.
+`ReviewCandidate.packageGrams` ist der Wert aus Open Food Facts und, falls der
+fehlt, der aus dem Aldi-Namen; `packageGramsFromScrapedName` ist `true`, wenn
+es der zweite ist. `name` kann bei Open Food Facts fehlen, und `confidence` ist
+bei einem von Hand verknüpften Kandidaten `null`.
 
 ### 5.5 Umsetzung der Suche
 

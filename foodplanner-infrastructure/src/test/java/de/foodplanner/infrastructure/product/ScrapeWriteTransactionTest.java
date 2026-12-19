@@ -24,8 +24,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import de.foodplanner.application.ScrapedPageRepository;
+import de.foodplanner.application.port.CategoryCount;
+import de.foodplanner.application.port.PageRequest;
+import de.foodplanner.application.port.PagedResult;
 import de.foodplanner.application.port.ProductRepository;
+import de.foodplanner.application.port.ReviewBlock;
+import de.foodplanner.application.port.ReviewFilter;
 import de.foodplanner.application.port.ReviewRepository;
+import de.foodplanner.application.port.UnmatchedRow;
 import de.foodplanner.application.scrape.write.WriteOutcome;
 import de.foodplanner.application.scrape.write.WriteScrapedRowCommand;
 import de.foodplanner.application.scrape.write.WriteScrapedRowHandler;
@@ -187,6 +193,21 @@ class ScrapeWriteTransactionTest {
         @Override
         public boolean markNotFood(long scrapedItemId) {
             return delegate.markNotFood(scrapedItemId);
+        }
+
+        @Override
+        public PagedResult<ReviewBlock> blocks(ReviewFilter filter, PageRequest page) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<CategoryCount> categories() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public PagedResult<UnmatchedRow> unmatched(PageRequest page) {
+            throw new UnsupportedOperationException();
         }
     }
 }

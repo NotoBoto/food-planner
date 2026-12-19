@@ -1,14 +1,16 @@
 package de.foodplanner.application.port;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import de.foodplanner.domain.ScrapedRow;
 import de.foodplanner.domain.SearchState;
 
 /**
- * Gescrapte Zeilen und ihre Review-Arbeit (§4.2). Bisher nur der Teil, den das Schreiben eines Scrapes braucht (§6.1);
- * Kandidaten und Entscheidungen kommen mit {@code search-off} und der Freigabe.
+ * Gescrapte Zeilen und ihre Review-Arbeit (§4.2). Der Port schreibt die Zeilen beim Scrape (§6.1) und liest die
+ * Review-Arbeit für die Admin-Oberfläche (§5.3): Zeilen mit offenen Kandidaten und Zeilen ohne Treffer. Kandidaten
+ * schreibt {@code search-off}, Entscheidungen schreiben die Handler aus #16.
  *
  * <p>Eine gescrapte Zeile ist über ihre URL identifiziert: Ein erneuter Scrape derselben Seite legt keine zweite Zeile
  * an, sondern frischt die vorhandene über {@link #refreshScrapedFields} auf.
@@ -43,4 +45,19 @@ public interface ReviewRepository {
      * @return ob die Zeile jetzt {@code NOT_FOOD} ist
      */
     boolean markNotFood(long scrapedItemId);
+
+
+    /**
+     * Zeilen mit mindestens einem offenen ({@code PENDING}) Kandidaten, außer {@code RESOLVED} und {@code NOT_FOOD}; je
+     * Zeile höchstens fünf offene Kandidaten nach {@code rank}, von Hand verknüpfte haben keinen Rang und stehen vorn.
+     * Zeilen mit einem offenen, von Hand verknüpften Kandidaten stehen zuerst, danach nach der Konfidenz des besten
+     * offenen Kandidaten absteigend, Zeilen ohne Konfidenz am Ende, bei Gleichstand nach ihrer ID.
+     */
+    PagedResult<ReviewBlock> blocks(ReviewFilter filter, PageRequest page);
+
+    /** Anzahl der Zeilen aus {@link #blocks} je Kategorie, ohne Filter und ohne Zeilen ohne Kategorie, sortiert. */
+    List<CategoryCount> categories();
+
+    /** Zeilen mit {@code search_state = 'NO_MATCH'}, nach ID sortiert. */
+    PagedResult<UnmatchedRow> unmatched(PageRequest page);
 }

@@ -2,11 +2,10 @@ import { getAdminKey, reportAccessProblem } from './adminKey'
 import type {
   BulkChooseResult,
   CategoryCount,
-  Paged,
-  ReviewBlock,
+  PagedReviewBlocks,
+  PagedUnmatchedRows,
   ReviewPair,
   ReviewQuery,
-  UnmatchedRow,
 } from './adminTypes'
 import { readResponse } from './client'
 import { ApiError } from './errorHandling'
@@ -18,7 +17,7 @@ import { shouldRetry } from './retry'
 export const ADMIN_PAGE_SIZE = 20
 
 export function fetchReview({ page, category, minConfidence }: ReviewQuery) {
-  return adminRequest<Paged<ReviewBlock>>('GET', 'review', {
+  return adminRequest<PagedReviewBlocks>('GET', 'review', {
     query: { page, pageSize: ADMIN_PAGE_SIZE, category, minConfidence },
   })
 }
@@ -41,7 +40,7 @@ export function bulkChoose(pairs: ReviewPair[]) {
 }
 
 export function fetchUnmatched(page: number) {
-  return adminRequest<Paged<UnmatchedRow>>('GET', 'unmatched', {
+  return adminRequest<PagedUnmatchedRows>('GET', 'unmatched', {
     query: { page, pageSize: ADMIN_PAGE_SIZE },
   })
 }
