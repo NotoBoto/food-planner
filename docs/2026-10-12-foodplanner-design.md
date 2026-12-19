@@ -692,7 +692,10 @@ Rückrechnung landet daher oft knapp neben der Angabe der Seite (399 statt 400 g
 beim Brot, 2 022 statt 2 025 g beim Waschmittel). Zum Preispaar passt
 `sellingSize`, wenn sie im Rundungsintervall
 `Betrag × 1000 / (Vergleich + 0,5)` … `Betrag × 1000 / (Vergleich − 0,5)`
-liegt (Grenzen eingeschlossen); dann ist sie die genauere Quelle. Liegt sie
+liegt, untere Grenze ausgeschlossen, obere eingeschlossen; dann ist sie die
+genauere Quelle. Die Grenzen folgen der kaufmännischen Rundung (`HALF_UP`): Ein
+Grundpreis von genau `Vergleich − 0,5` wird zu `Vergleich` aufgerundet, einer
+von `Vergleich + 0,5` zu `Vergleich + 1`. Liegt sie
 außerhalb, gilt das Preispaar, weil die Größenangabe dann zu einer anderen
 Packung gehört oder falsch ist. Der Betrag ist der
 Packungspreis `amount` ohne Pfand, weil auch der Grundpreis ohne Pfand
@@ -1307,9 +1310,12 @@ verglichen.
 - **Nährwerte pro 100 g bei einer Packung in Millilitern werden mit
   1 ml = 1 g gerechnet.** Hier stehen die beiden Seiten der Multiplikation in
   verschiedenen Einheiten, der Ausgleich aus §6.1 greift nicht, und die Summe
-  weicht um die Dichte ab (Spirituosen leichter, Eis schwerer als Wasser). Im
-  ersten Live-Lauf betraf das 17 Seiten, u. a. Spirituosen und Eis. Eine
-  Umrechnung über eine Dichte ist bewusst nicht vorgesehen.
+  weicht um die Dichte ab. Spirituosen und vor allem Speiseeis, das
+  aufgeschlagen ist und viel Luft enthält, wiegen pro Liter weniger als ein
+  Kilogramm; gerechnet wird also mit mehr Gramm, als in der Packung sind, und
+  die Summen sind dort zu hoch. Im ersten Live-Lauf betraf das 17 Seiten
+  (13 alkoholische Getränke, Senf, dreimal Eis). Eine Umrechnung über eine
+  Dichte ist bewusst nicht vorgesehen.
 - **Kern und Erweiterungen** sind durch die Abgabe Mitte Dezember getrennt. Die
   Erweiterungen sind vollständig beschrieben, damit jede einzeln ergänzt werden
   kann, ohne den Kern umzubauen.

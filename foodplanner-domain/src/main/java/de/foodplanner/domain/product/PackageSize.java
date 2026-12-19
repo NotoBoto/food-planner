@@ -15,13 +15,14 @@ import de.foodplanner.domain.NumberParseException;
  * Packungsgröße in ganzen Gramm (§6.1). Milliliter zählen als Gramm, Liter als Kilogramm; die tatsächliche Einheit
  * steht in {@link Unit} und geht hier nicht ein (§4.4).
  *
- * <p>Quellen, genaueste zuerst: {@code sellingSize}, wenn sie zum Preispaar passt; das Preispaar; {@code sellingSize};
- * Größe im gescrapten Namen. Eine Größe außerhalb von {@value #MIN_GRAMS}…{@value #MAX_GRAMS} g wird verworfen und
- * die nächste Quelle versucht.
+ * <p>Quellen, genaueste zuerst: {@code sellingSize}, wenn sie zum Preispaar passt; sonst das Preispaar; ohne
+ * Preispaar {@code sellingSize}, dann die Größe im gescrapten Namen. Eine Größe außerhalb von
+ * {@value #MIN_GRAMS}…{@value #MAX_GRAMS} g wird verworfen und die nächste Quelle versucht.
  *
  * <p>Zum Preispaar passt {@code sellingSize}, wenn sie im Rundungsintervall
- * {@code Betrag × 1000 / (Vergleich + 0,5)} … {@code Betrag × 1000 / (Vergleich − 0,5)} liegt: Aldi rundet den
- * Grundpreis auf ganze Cent, die Rückrechnung landet daher oft knapp neben der Angabe der Seite (399 statt 400 g).
+ * {@code Betrag × 1000 / (Vergleich + 0,5)} … {@code Betrag × 1000 / (Vergleich − 0,5)} liegt, untere Grenze
+ * ausgeschlossen, obere eingeschlossen: Aldi rundet den Grundpreis auf ganze Cent, die Rückrechnung landet daher oft
+ * knapp neben der Angabe der Seite (399 statt 400 g).
  */
 public final class PackageSize {
 
@@ -91,17 +92,19 @@ public final class PackageSize {
     }
 
     /**
-     * Ob {@code grams} zum Preispaar passt: {@code Betrag × 1000 / (Vergleich + 0,5) ≤ grams ≤
-     * Betrag × 1000 / (Vergleich − 0,5)}, also jede Größe, deren auf ganze Cent gerundeter Grundpreis der angezeigte
-     * sein kann. Geprüft wird über die gleichwertige Form {@code (Vergleich − 0,5) × grams ≤ Betrag × 1000 ≤
-     * (Vergleich + 0,5) × grams}, ohne Division.
+     * Ob {@code grams} zum Preispaar passt: {@code Betrag × 1000 / (Vergleich + 0,5) < grams ≤
+     * Betrag × 1000 / (Vergleich − 0,5)}, also jede Größe, deren kaufmännisch ({@code HALF_UP}) auf ganze Cent
+     * gerundeter Grundpreis der angezeigte ist. Die obere Grenze gehört dazu, weil ein Grundpreis von genau
+     * {@code Vergleich − 0,5} auf {@code Vergleich} aufgerundet wird; die untere nicht, weil {@code Vergleich + 0,5}
+     * auf {@code Vergleich + 1} aufgerundet würde. Geprüft wird über die gleichwertige Form
+     * {@code (Vergleich − 0,5) × grams ≤ Betrag × 1000 < (Vergleich + 0,5) × grams}, ohne Division.
      */
     private static boolean withinRounding(BigDecimal grams, long amountCents, long comparisonCents) {
         BigDecimal amount = BigDecimal.valueOf(amountCents).multiply(THOUSAND);
         BigDecimal half = new BigDecimal("0.5");
         BigDecimal comparison = BigDecimal.valueOf(comparisonCents);
         return comparison.subtract(half).multiply(grams).compareTo(amount) <= 0
-                && comparison.add(half).multiply(grams).compareTo(amount) >= 0;
+                && comparison.add(half).multiply(grams).compareTo(amount) > 0;
     }
 
     /**

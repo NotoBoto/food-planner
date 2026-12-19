@@ -50,7 +50,7 @@ class UnitTest {
             "null,       null,      400 g,    Eisschale 1 l,           G",
             "null,       null,      Packung,  Eisschale Vanille 1 l,   ML",
             "null,       null,      null,     Butter-Laugenecke,       G",
-            "null,       null,      60 l,     'Wasser 1,5 l',            ML",
+            "null,       null,      60 l,     'Wasser 1,5 l',          ML",
             // die Vergleichseinheit legt die Einheit fest, die Größe zählt dann nicht
             "null,       1 kg,      400 ml,   Essigessenz 400 ml,      G",
             "null,       1 l,       400 g,    Sirup 400 g,             ML",

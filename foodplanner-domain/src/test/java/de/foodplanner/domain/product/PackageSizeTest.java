@@ -100,11 +100,27 @@ class PackageSizeTest {
 
     @Test
     void sellingSizeWithinRoundingOfPricePairWins() {
-        // 1,39 € bei 3,48 €/kg ergibt 399,4 g; zulässig sind 139 000 / 348,5 … 139 000 / 347,5 = 398,9 … 400,0 g
-        assertThat(PackageSize.resolve(139L, 348L, "1 kg", "400 g", "Weizenmischbrot 500 g")).contains(400);
         // 4,69 € bei 2,32 €/kg ergibt 2 021,6 g; zulässig sind 2 017,2 … 2 025,9 g
         assertThat(PackageSize.resolve(469L, 232L, "1 kg", "2,025 kg", "Colorwaschmittel 3 kg")).contains(2025);
         assertThat(PackageSize.resolve(469L, 232L, "1 l", "2,025 l", null)).contains(2025);
+    }
+
+    @Test
+    void sellingSizeExactlyOnUpperBoundWins() {
+        // Brot: 1,39 € bei 3,48 €/kg ergibt 399,4 g; obere Grenze 139 000 / 347,5 = 400,0 g, eingeschlossen,
+        // weil 347,5 Cent kaufmännisch zu 348 Cent gerundet werden
+        assertThat(PackageSize.resolve(139L, 348L, "1 kg", "400 g", "Weizenmischbrot 500 g")).contains(400);
+        // Essigessenz aus dem Snapshot: 0,59 € bei 1,48 €/kg, obere Grenze 59 000 / 147,5 = 400,0 g
+        assertThat(PackageSize.resolve(59L, 148L, "1 kg", "400 g", null)).contains(400);
+    }
+
+    @Test
+    void sellingSizeExactlyOnLowerBoundLosesToPricePair() {
+        // 1,39 € bei 3,47 €/kg ergibt 400,6 g → 401; untere Grenze 139 000 / 347,5 = 400,0 g, ausgeschlossen,
+        // weil 347,5 Cent kaufmännisch zu 348 Cent gerundet würden, nicht zu 347
+        assertThat(PackageSize.resolve(139L, 347L, "1 kg", "400 g", null)).contains(401);
+        // knapp darüber liegt sie im Intervall
+        assertThat(PackageSize.resolve(139L, 347L, "1 kg", "400,1 g", null)).contains(400);
     }
 
     @Test
