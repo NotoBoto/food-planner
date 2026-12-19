@@ -1,12 +1,14 @@
 package de.foodplanner.application.products;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 import de.foodplanner.application.port.CatalogInfo;
+import de.foodplanner.application.port.NewAldiProduct;
 import de.foodplanner.application.port.ProductDetail;
 import de.foodplanner.application.port.ProductRepository;
 import de.foodplanner.application.port.ShoppingListProduct;
@@ -72,6 +74,16 @@ public class FakeProductRepository implements ProductRepository {
 
     @Override
     public List<String> categories() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public long findOrCreateAldiProduct(NewAldiProduct product) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void recordPrice(long productId, long priceCents, String sourceName, Instant scrapedAt) {
         throw new UnsupportedOperationException();
     }
 }
