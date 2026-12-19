@@ -99,8 +99,46 @@ class PackageSizeTest {
     // --- Reihenfolge der Quellen ---
 
     @Test
-    void pricePairWinsOverSellingSizeAndName() {
-        assertThat(PackageSize.resolve(469L, 232L, "1 kg", "2,025 kg", "Colorwaschmittel 3 kg")).contains(2022);
+    void sellingSizeWithinRoundingOfPricePairWins() {
+        // 4,69 € bei 2,32 €/kg ergibt 2 021,6 g; zulässig sind 2 017,2 … 2 025,9 g
+        assertThat(PackageSize.resolve(469L, 232L, "1 kg", "2,025 kg", "Colorwaschmittel 3 kg")).contains(2025);
+        assertThat(PackageSize.resolve(469L, 232L, "1 l", "2,025 l", null)).contains(2025);
+    }
+
+    @Test
+    void sellingSizeExactlyOnUpperBoundWins() {
+        // Brot: 1,39 € bei 3,48 €/kg ergibt 399,4 g; obere Grenze 139 000 / 347,5 = 400,0 g, eingeschlossen,
+        // weil 347,5 Cent kaufmännisch zu 348 Cent gerundet werden
+        assertThat(PackageSize.resolve(139L, 348L, "1 kg", "400 g", "Weizenmischbrot 500 g")).contains(400);
+        // Essigessenz aus dem Snapshot: 0,59 € bei 1,48 €/kg, obere Grenze 59 000 / 147,5 = 400,0 g
+        assertThat(PackageSize.resolve(59L, 148L, "1 kg", "400 g", null)).contains(400);
+    }
+
+    @Test
+    void sellingSizeExactlyOnLowerBoundLosesToPricePair() {
+        // 1,39 € bei 3,47 €/kg ergibt 400,6 g → 401; untere Grenze 139 000 / 347,5 = 400,0 g, ausgeschlossen,
+        // weil 347,5 Cent kaufmännisch zu 348 Cent gerundet würden, nicht zu 347
+        assertThat(PackageSize.resolve(139L, 347L, "1 kg", "400 g", null)).contains(401);
+        // knapp darüber liegt sie im Intervall
+        assertThat(PackageSize.resolve(139L, 347L, "1 kg", "400,1 g", null)).contains(400);
+    }
+
+    @Test
+    void sellingSizeWithDecimalsWithinRoundingIsRoundedHalfUp() {
+        // 1,99 € bei 9,41 €/kg ergibt 211,5 g → 211; zulässig sind 211,4 … 211,6 g, sellingSize 211,5 g → 212
+        assertThat(PackageSize.resolve(199L, 941L, "1 kg", "211,5 g", null)).contains(212);
+    }
+
+    @Test
+    void sellingSizeOutsideRoundingFallsBackToPricePair() {
+        assertThat(PackageSize.resolve(139L, 348L, "1 kg", "401 g", "Weizenmischbrot 400 g")).contains(399);
+        assertThat(PackageSize.resolve(469L, 232L, "1 kg", "2,5 kg", "Colorwaschmittel 2,025 kg")).contains(2022);
+    }
+
+    @Test
+    void pricePairWithoutSellingSizeIsUnchanged() {
+        assertThat(PackageSize.resolve(139L, 348L, "1 kg", null, "Weizenmischbrot 400 g")).contains(399);
+        assertThat(PackageSize.resolve(139L, 348L, "1 kg", "Packung", null)).contains(399);
     }
 
     @Test

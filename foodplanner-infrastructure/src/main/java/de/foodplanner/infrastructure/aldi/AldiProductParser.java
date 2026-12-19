@@ -96,7 +96,7 @@ public final class AldiProductParser {
             }
         }
 
-        Unit unit = Unit.of(nutritionBases, comparisonUnit);
+        Unit unit = Unit.of(nutritionBases, comparisonUnit, sellingSize, name);
         Integer packageGrams = PackageSize.resolve(amountCents, comparisonCents, comparisonUnit, sellingSize, name)
                 .orElse(null);
 

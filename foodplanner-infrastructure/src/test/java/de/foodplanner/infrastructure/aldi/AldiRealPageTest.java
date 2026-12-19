@@ -66,7 +66,9 @@ class AldiRealPageTest {
                 new Expected("non-food.html",
                         "TANDIL Colorwaschmittel 2,025 kg", 469L, "000000000000504879",
                         null, true,
-                        null, 2022, Unit.G) // Preispaar 4,69 € bei 2,32 €/1 kg schlägt sellingSize "2,025 kg"
+                        // sellingSize "2,025 kg" liegt im Rundungsintervall von 4,69 € bei 2,32 €/1 kg
+                        // (2 017–2 025 g) und gewinnt; die Rückrechnung allein ergäbe 2 022 g
+                        null, 2025, Unit.G)
         );
     }
 
