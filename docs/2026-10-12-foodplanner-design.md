@@ -987,6 +987,12 @@ Es gibt noch keine Daten. Einmalig, früh im Projekt (§13, Phase 1–2):
 6. `review` in der Konsole.
 7. `seed export`, Seed committen.
 
+Seiten, die gescrapt wurden, bevor das Schreiben in den Katalog dazukam (#14),
+stehen mit unverändertem `lastmod` in `scraped_page` und würden von einem
+inkrementellen Lauf übersprungen. Auf einer solchen Datenbank läuft
+`scrape aldi` deshalb einmal ohne `--fetch` (Snapshot-Replay) oder mit `--full`;
+beide überspringen nichts.
+
 ## 10. Erweiterungen
 
 Die Reihenfolge entspricht §2.2. Jede Erweiterung bringt ihre eigene
