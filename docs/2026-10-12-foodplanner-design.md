@@ -675,18 +675,29 @@ Multiplikation dieselbe Einheit steht. Open Food Facts macht dieselbe
 Gleichsetzung. Die tatsächliche Einheit wird in `unit` festgehalten: `ML`, wenn
 irgendeine Nährwertbasis der Seite eine Angabe in Millilitern enthält (z. B.
 `pro 100 ml`, `pro 100ml`, `pro 1 ml` oder `pro Portion (250 ml)`) oder die
-Vergleichseinheit des Preises `/1 l` ist, sonst `G`. Auch eine Basis, deretwegen
-die Nährwerte verworfen werden (`pro 1 ml`), zählt: Sie ist das Signal für ein
+Vergleichseinheit des Preispaars `/1 l` ist. Eine Vergleichseinheit `/1 kg`
+ergibt `G`. Für die Einheit des Preispaars wird zuerst `contentUnit`
+ausgewertet (`kg` entspricht `/1 kg`, `l` entspricht `/1 l`); fehlt der Wert
+oder ist er unbekannt (z. B. `sht` oder `kne`), wird die Vergleichseinheit aus
+`comparisonDisplay` gelesen. Legen weder diese Quellen noch eine
+Milliliter-Nährwertbasis die Einheit fest, wird zuerst `sellingSize`, dann die
+letzte Größenangabe im Produktnamen ausgewertet; eine Nährwertbasis `pro 100 g`
+allein verhindert diese Ableitung nicht. Auch eine Basis, deretwegen die
+Nährwerte verworfen werden (`pro 1 ml`), zählt: Sie ist das Signal für ein
 Volumenprodukt, und `unit` geht in keine Rechnung ein. Das Preispaar steht auch
 auf Seiten ohne Nährwerttabelle, sodass auch Produkte aus dem
 Open-Food-Facts-Pfad ihre Einheit von Aldi erhalten.
 
 **Packungsgröße**, genaueste Quelle zuerst: aus dem Preispaar
 (`Betrag / Vergleich × 1000`, wenn die Vergleichseinheit `/1 kg` oder `/1 l`
-ist), dann `sellingSize`, dann die Größe im gescrapten Namen. Der Betrag ist der
-Packungspreis `amount` ohne Pfand, weil auch der Grundpreis ohne Pfand
-angegeben wird; `amountRelevant` dient nur als Rückfall, wenn `amount` fehlt. Im
-Namen gilt die letzte Größenangabe, weil Namen die Packungsgröße am Ende tragen
+ist), dann `sellingSize`, dann die Größe im gescrapten Namen. Ausnahme: Ist
+`sellingSize` mit dem Grundpreis vereinbar, der auf ganze Cent gerundet wurde,
+hat `sellingSize` Vorrang. Dafür muss die Menge im Intervall
+`Betrag × 1000 / (Vergleich + 0,5 Cent)` bis
+`Betrag × 1000 / (Vergleich - 0,5 Cent)` liegen. Der Betrag ist der Packungspreis
+`amount` ohne Pfand, weil auch der Grundpreis ohne Pfand angegeben wird;
+`amountRelevant` dient nur als Rückfall, wenn `amount` fehlt. Im Namen gilt die
+letzte Größenangabe, weil Namen die Packungsgröße am Ende tragen
 (`Vollmilch 3,5 % 1 l`); Zugaben ab einem `+` zählen nicht
 (`Kaffee 500 g + 50 g gratis` ist 500 g). Eine Größe unter 1 g oder über
 50 000 g wird verworfen und die nächste Quelle versucht. Die Rechnung aus dem
@@ -987,6 +998,51 @@ Es gibt noch keine Daten. Einmalig, früh im Projekt (§13, Phase 1–2):
 6. `review` in der Konsole.
 7. `seed export`, Seed committen.
 
+**Ergebnis des ersten Live-Laufs (2026-12-09).** Der Snapshot
+`data/snapshots/aldi-prices-20261209T114745.202678500Z.json.gz` enthält 300 von
+300 betrachteten Seiten; alle 300 wurden geladen, ohne Überspringen oder Fehler.
+14 unveränderte Seiten daraus sind Offline-Parser-Fixtures. Jede Fixture wurde
+byteweise mit dem `html`-Feld der zugehörigen Snapshot-Seite verglichen. Dazu
+kommt ein Parser-Test, der eine echte Fixture im Arbeitsspeicher verändert, um
+eine ungewöhnliche Reihenfolge der Nährwertzeilen zu prüfen.
+
+271 Seiten (90,3 %) enthalten eine Basis `pro 100 g` oder `pro 100 ml`; auf 265
+Seiten (88,3 %) sind alle vier Makronährstoffe vorhanden. Die 265 vollständigen
+Tabellen haben ausnahmslos die Reihenfolge Energie, Fett, Kohlenhydrate, Eiweiß.
+Im Live-Lauf gab es also keine Seite mit ungewöhnlicher Zeilenreihenfolge; der
+Reihenfolge-Test vertauscht deshalb Fett und Eiweiß in einer gespeicherten Seite
+gezielt im Test. 91 Seiten verwenden `pro 100 ml`, 109 haben ein `/1 l`-Preispaar
+und 16 weisen Pfand aus.
+
+Für Phase 2 bedeutet die höhere Abdeckung: Bei 300 Zeilen sind 265 vollständige
+Nährwerttabellen vorhanden, gegenüber rund 240 bei der alten 80-%-Annahme. Damit
+sinkt die zunächst erwartete Menge ohne vollständige Aldi-Nährwerte von etwa 60
+auf 35 Zeilen, also um rund 25 Zeilen bzw. 42 %. Das ist eine Planungsgröße, kein
+Versprechen für genau so viele automatische Katalogprodukte: Packungsgröße,
+Artikelnummer, Non-Food-Kategorie und die übrigen Invarianten müssen weiterhin
+geprüft werden; die Regeln werden nicht gelockert.
+
+Zusätzliche Prüfungen direkt auf den 300 aufgelösten Produkt-Teilbäumen:
+`< 0,5 g` kommt auf 13 Seiten vor, `33,8g` ohne Leerzeichen auf keiner Seite und
+`pro 1 ml` auf einer Seite (Apfelsaft). Auf 274 Seiten lassen sich Preispaar und
+`sellingSize` vergleichen; auf keiner weichen sie um mehr als 1 % ab. Die größte
+Abweichung ist rund 0,34 %. Beim Colorwaschmittel beträgt sie aus dem
+ungerundeten Preispaar (469 Cent / 232 Cent pro kg = 2 021,55 g) gegen
+`sellingSize` (2 025 g) rund 0,17 %; nach Rundung des Preispaares sind es
+2 022 g und rund 0,15 %.
+`contentUnit` ist `kg` auf 165 Seiten, `l` auf 109, fehlt auf 17 und hat auf
+neun Seiten die Werte `sht` oder `kne`. Die 109 `l` stimmen mit den 109
+`/1 l`-Preispaaren überein; der Parser bevorzugt deshalb `contentUnit` für
+bekannte Werte `kg` und `l` und fällt sonst auf `comparisonDisplay` zurück.
+Auf allen 16 Pfandseiten sind `amount` und `amountRelevant` gleich; der
+Pfandtest ändert `amountRelevant` künstlich, damit die Verwendung von `amount`
+unabhängig von diesem zufälligen Gleichstand geprüft wird.
+
+Die `__NUXT_DATA__`-Payloads enthalten im Mittel 8 505 Einträge (Median 8 507,
+Spanne 8 462–8 541); der Teilbaum `$spdp-product-<sku>` ist auf allen 300 Seiten
+vorhanden. Die Payload-Größe liegt nahe an der früheren Schätzung von 8 600.
+SearchaLicious wurde in diesem Lauf nicht geprüft; das bleibt außerhalb dieses
+Schritts.
 Seiten, die gescrapt wurden, bevor das Schreiben in den Katalog dazukam (#14),
 stehen mit unverändertem `lastmod` in `scraped_page` und würden von einem
 inkrementellen Lauf übersprungen. Auf einer solchen Datenbank läuft
@@ -1289,9 +1345,12 @@ verglichen.
   ein Fünftel der Lebensmittelzeilen landet im Review (§1.1). Die Sammelauswahl
   über 90% hält diese Warteschlange beherrschbar, ohne die Latte dafür zu senken,
   was eine Freigabe bedeutet.
-- **Nährwerte pro 100 ml werden gespeichert, als wären sie pro 100 g.** Die
-  Arithmetik ist in sich stimmig (§6.1); `unit` beseitigt die einzige sichtbare
-  Folge, das Wort „Gramm" bei Volumenprodukten.
+- **Milliliter werden rechnerisch wie Gramm behandelt.** Bei Nährwerten pro
+  100 ml und einer Packungsgröße in ml kürzt sich die Annahme heraus. Bei
+  Nährwerten pro 100 g und einer Packungsgröße in ml wird dagegen eine Dichte
+  von 1 g/ml unterstellt; besonders bei Eis können die aufsummierten Werte
+  dadurch deutlich zu hoch sein. `unit` kennzeichnet Volumenprodukte nur für
+  die Anzeige und korrigiert diese Rechnung nicht (§6.1).
 - **Kern und Erweiterungen** sind durch die Abgabe Mitte Dezember getrennt. Die
   Erweiterungen sind vollständig beschrieben, damit jede einzeln ergänzt werden
   kann, ohne den Kern umzubauen.
@@ -1304,9 +1363,9 @@ verglichen.
 
 ## 12. Bei der Umsetzung zu prüfen
 
-- Ob die Vorerkenntnisse aus §1.1 beim ersten Live-Lauf noch gelten: Struktur des
-  Nuxt-Payloads, Anteil der Seiten mit Nährwerttabelle, Verhalten von
-  SearchaLicious.
+- Struktur des Nuxt-Payloads und Anteil der Seiten mit Nährwerttabelle wurden
+  beim ersten Live-Lauf geprüft (§9.3). SearchaLicious wurde dabei nicht geprüft
+  und bleibt für `search-off` offen.
 - Ob die Schwelle 0,4 auch für den tokenweisen Abgleich trägt; das zeigt der Test
   auf `queries.json`.
 - Ob die Java-Faltung und `unaccent` für alle Zeichen im Katalog übereinstimmen.

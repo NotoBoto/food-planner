@@ -99,8 +99,18 @@ class PackageSizeTest {
     // --- Reihenfolge der Quellen ---
 
     @Test
-    void pricePairWinsOverSellingSizeAndName() {
-        assertThat(PackageSize.resolve(469L, 232L, "1 kg", "2,025 kg", "Colorwaschmittel 3 kg")).contains(2022);
+    void sellingSizeWinsWhenConsistentWithRoundedPricePair() {
+        assertThat(PackageSize.resolve(469L, 232L, "1 kg", "2,025 kg", "Colorwaschmittel 3 kg")).contains(2025);
+    }
+
+    @Test
+    void pricePairWinsWhenSellingSizeIsOutsideRoundedPriceInterval() {
+        assertThat(PackageSize.resolve(469L, 232L, "1 kg", "2,1 kg", "Colorwaschmittel 3 kg")).contains(2022);
+    }
+
+    @Test
+    void sellingSizeAtRoundedPriceIntervalBoundaryWins() {
+        assertThat(PackageSize.resolve(59L, 148L, "1 kg", "400 g", "Essigessenz 400 ml")).contains(400);
     }
 
     @Test

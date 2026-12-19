@@ -15,8 +15,10 @@ import de.foodplanner.domain.NumberParseException;
  * Packungsgröße in ganzen Gramm (§6.1). Milliliter zählen als Gramm, Liter als Kilogramm; die tatsächliche Einheit
  * steht in {@link Unit} und geht hier nicht ein (§4.4).
  *
- * <p>Quellen, genaueste zuerst: Preispaar, {@code sellingSize}, Größe im gescrapten Namen. Eine Größe außerhalb von
- * {@value #MIN_GRAMS}…{@value #MAX_GRAMS} g wird verworfen und die nächste Quelle versucht.
+ * <p>{@code sellingSize} hat Vorrang, wenn die angegebene Größe mit dem auf ganze Cent gerundeten Grundpreis
+ * vereinbar ist; sonst gilt das Preispaar als genauer. Danach folgen {@code sellingSize} und die Größe im gescrapten
+ * Namen. Eine Größe außerhalb von {@value #MIN_GRAMS}…{@value #MAX_GRAMS} g wird verworfen und die nächste Quelle
+ * versucht.
  */
 public final class PackageSize {
 
@@ -52,8 +54,15 @@ public final class PackageSize {
      */
     public static Optional<Integer> resolve(Long amountCents, Long comparisonCents, String comparisonUnit,
             String sellingSize, String name) {
+        Optional<ParsedSize> parsedSellingSize = parseLastSize(sellingSize);
+        Optional<Integer> plausibleSellingSize = parsedSellingSize.flatMap(size -> plausible(size.grams()));
+        if (parsedSellingSize.isPresent()
+                && plausibleSellingSize.isPresent()
+                && matchesRoundedPrice(amountCents, comparisonCents, comparisonUnit, parsedSellingSize.get().grams())) {
+            return plausibleSellingSize;
+        }
         return fromPricePair(amountCents, comparisonCents, comparisonUnit)
-                .or(() -> fromText(sellingSize))
+                .or(() -> plausibleSellingSize)
                 .or(() -> fromText(name));
     }
 
@@ -81,18 +90,28 @@ public final class PackageSize {
      * Zugaben hinter einem {@code +} zählen nicht: {@code Kaffee 500 g + 50 g gratis} ist 500 g.
      */
     public static Optional<Integer> fromText(String text) {
+        return parseLastSize(text).flatMap(size -> plausible(size.grams()));
+    }
+
+    static Optional<Unit> unitFromText(String text) {
+        return parseLastSize(text)
+                .filter(size -> plausible(size.grams()).isPresent())
+                .map(ParsedSize::unit);
+    }
+
+    private static Optional<ParsedSize> parseLastSize(String text) {
         if (text == null || text.isBlank()) {
             return Optional.empty();
         }
         Matcher matcher = SIZE.matcher(withoutExtras(ProductText.plainSpaces(text)));
-        BigDecimal last = null;
+        ParsedSize last = null;
         while (matcher.find()) {
-            BigDecimal grams = toGrams(matcher);
-            if (grams != null) {
-                last = grams;
+            ParsedSize size = parseSize(matcher);
+            if (size != null) {
+                last = size;
             }
         }
-        return last == null ? Optional.empty() : plausible(last);
+        return Optional.ofNullable(last);
     }
 
     /** Schneidet Zugaben ab: alles ab dem ersten {@code +}. */
@@ -101,7 +120,7 @@ public final class PackageSize {
         return plus < 0 ? text : text.substring(0, plus);
     }
 
-    private static BigDecimal toGrams(Matcher matcher) {
+    private static ParsedSize parseSize(Matcher matcher) {
         BigDecimal amount;
         try {
             amount = GermanNumberParser.parse(matcher.group(2));
@@ -109,13 +128,31 @@ public final class PackageSize {
             return null;
         }
         String unit = matcher.group(3).toLowerCase(Locale.ROOT);
+        Unit productUnit = unit.equals("ml") || unit.equals("l") ? Unit.ML : Unit.G;
         if (unit.equals("kg") || unit.equals("l")) {
             amount = amount.multiply(THOUSAND);
         }
         if (matcher.group(1) != null) {
             amount = amount.multiply(new BigDecimal(matcher.group(1)));
         }
-        return amount;
+        return new ParsedSize(amount, productUnit);
+    }
+
+    private static boolean matchesRoundedPrice(Long amountCents, Long comparisonCents, String comparisonUnit,
+            BigDecimal grams) {
+        if (amountCents == null || comparisonCents == null || amountCents <= 0 || comparisonCents <= 0) {
+            return false;
+        }
+        String unit = ProductText.normalize(comparisonUnit);
+        if (!unit.equals("1 kg") && !unit.equals("1 l")) {
+            return false;
+        }
+        BigDecimal amount = BigDecimal.valueOf(amountCents).multiply(THOUSAND);
+        BigDecimal comparison = BigDecimal.valueOf(comparisonCents);
+        BigDecimal halfCent = new BigDecimal("0.5");
+        BigDecimal minimumGrams = amount.divide(comparison.add(halfCent), MathContext.DECIMAL128);
+        BigDecimal maximumGrams = amount.divide(comparison.subtract(halfCent), MathContext.DECIMAL128);
+        return grams.compareTo(minimumGrams) >= 0 && grams.compareTo(maximumGrams) <= 0;
     }
 
     /** Grenzen am ungerundeten Wert, damit 0,5 g nicht über die Rundung zu 1 g wird; danach ganze Gramm, HALF_UP. */
@@ -124,5 +161,8 @@ public final class PackageSize {
             return Optional.empty();
         }
         return Optional.of(grams.setScale(0, RoundingMode.HALF_UP).intValueExact());
+    }
+
+    private record ParsedSize(BigDecimal grams, Unit unit) {
     }
 }

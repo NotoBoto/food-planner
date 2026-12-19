@@ -30,17 +30,30 @@ class UnitTest {
             "pro 100 mlg,           null,  G"
     })
     void unitFromBasisAndComparison(String basis, String comparison, Unit expected) {
-        assertThat(Unit.of(Arrays.asList(basis), comparison)).isEqualTo(expected);
+        assertThat(Unit.of(Arrays.asList(basis), comparison, null, null)).isEqualTo(expected);
     }
 
     @Test
     void anyBasisInMillilitresCounts() {
         // Portionsblock vor dem 100-ml-Block: die erste Basis allein ergäbe G
-        assertThat(Unit.of(List.of("pro Portion", "pro 100 ml"), null)).isEqualTo(Unit.ML);
+        assertThat(Unit.of(List.of("pro Portion", "pro 100 ml"), null, null, null)).isEqualTo(Unit.ML);
     }
 
     @Test
     void noBasesAndNoComparisonGiveGrams() {
-        assertThat(Unit.of(List.of(), null)).isEqualTo(Unit.G);
+        assertThat(Unit.of(List.of(), null, null, null)).isEqualTo(Unit.G);
+    }
+
+    @Test
+    void volumeInSellingSizeOrNameSuppliesMissingUnit() {
+        assertThat(Unit.of(List.of("pro 100 g"), null, "1 l", "Eisschale Vanille"))
+                .isEqualTo(Unit.ML);
+        assertThat(Unit.of(List.of("pro 100 g"), null, null, "Eisschale Vanille 1 l"))
+                .isEqualTo(Unit.ML);
+    }
+
+    @Test
+    void sellingSizeUnitWinsOverNameUnit() {
+        assertThat(Unit.of(List.of(), null, "400 g", "Produkt 1 l")).isEqualTo(Unit.G);
     }
 }

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { apiGet } from '../api/client'
 import {
@@ -44,30 +44,29 @@ const FIELD_LABELS: Record<string, string> = {
 export function SearchPage() {
   // Die Adresszeile ist die Quelle der Wahrheit: /?q=hafer&sort=price_asc&page=2
   const [params, setParams] = useSearchParams()
+  const paramsRef = useRef(params)
+  useLayoutEffect(() => {
+    paramsRef.current = params
+  }, [params])
   const query = readSearchQuery(params)
 
   // Jede Änderung an Suche oder Filter springt auf Seite 1 zurück.
   function update(changes: ParamChanges) {
-    setParams(
-      (previous) => {
-        const next = new URLSearchParams(previous)
-        for (const [key, value] of Object.entries(changes)) {
-          if (value === undefined || value === '') next.delete(key)
-          else next.set(key, value)
-        }
-        next.delete('page')
-        return next
-      },
-      { replace: true },
-    )
+    const next = new URLSearchParams(paramsRef.current)
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === undefined || value === '') next.delete(key)
+      else next.set(key, value)
+    }
+    next.delete('page')
+    paramsRef.current = next
+    setParams(next, { replace: true })
   }
 
   function goToPage(page: number) {
-    setParams((previous) => {
-      const next = new URLSearchParams(previous)
-      next.set('page', String(page))
-      return next
-    })
+    const next = new URLSearchParams(paramsRef.current)
+    next.set('page', String(page))
+    paramsRef.current = next
+    setParams(next)
     window.scrollTo({ top: 0 })
   }
 

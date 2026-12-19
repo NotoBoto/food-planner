@@ -21,19 +21,35 @@ public enum Unit {
 
     /**
      * {@code ML}, wenn irgendeine Nährwertbasis eine Angabe in Millilitern enthält oder die Vergleichseinheit des
-     * Preises {@code /1 l} ist, sonst {@code G}.
+     * Preises {@code /1 l} ist. Eine Vergleichseinheit {@code /1 kg} ergibt {@code G}; sonst werden, wenn keine
+     * Milliliter-Nährwertbasis oder Liter-Vergleichseinheit vorliegt, zuerst {@code sellingSize} und dann der
+     * Produktname ausgewertet.
      *
      * @param nutritionBases alle Nährwertbasen der Seite, darf leer sein oder {@code null} enthalten
      * @param comparisonUnit Vergleichseinheit des Preispaars ohne Schrägstrich wie {@code 1 l}, oder {@code null}
+     * @param sellingSize    {@code sellingSize} der Seite wie {@code 400 g}, oder {@code null}
+     * @param name           Produktname, oder {@code null}
      */
-    public static Unit of(List<String> nutritionBases, String comparisonUnit) {
+    public static Unit of(List<String> nutritionBases, String comparisonUnit, String sellingSize, String name) {
         for (String basis : nutritionBases) {
             if (ML_AMOUNT.matcher(ProductText.normalize(basis)).find()) {
                 return ML;
             }
         }
-        if (ProductText.normalize(comparisonUnit).equals(LITRE_COMPARISON)) {
+        String normalizedComparisonUnit = ProductText.normalize(comparisonUnit);
+        if (normalizedComparisonUnit.equals(LITRE_COMPARISON)) {
             return ML;
+        }
+        if (normalizedComparisonUnit.equals("1 kg")) {
+            return G;
+        }
+        Unit sizeUnit = PackageSize.unitFromText(sellingSize).orElse(null);
+        if (sizeUnit != null) {
+            return sizeUnit;
+        }
+        sizeUnit = PackageSize.unitFromText(name).orElse(null);
+        if (sizeUnit != null) {
+            return sizeUnit;
         }
         return G;
     }
