@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -20,6 +21,7 @@ import de.foodplanner.domain.RawProduct;
 import de.foodplanner.infrastructure.aldi.AldiProductParser;
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +43,7 @@ import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 class AldiPriceScraperTest {
@@ -394,15 +397,55 @@ class AldiPriceScraperTest {
     }
 
     @Test
+    @Timeout(30)
     void firstProductFailureCancelsRequestsWaitingInTheGate() throws IOException {
+        // Ohne Wanduhr-Timing: Produkt 1 passiert das Gate als Erstes, alle anderen Produkte warten im Gate, und der
+        // 403 von Produkt 1 wird erst sichtbar, wenn mindestens eine Anfrage dort wartet.
+        // Der Test setzt zwei Details voraus: Das Gate läuft auf demselben Thread wie HttpRequester.get (sonst sieht
+        // der Sleeper die URI im ThreadLocal nicht), und bei fester Uhr ruft das Gate den Sleeper für jede Anfrage auf.
+        // Fällt eines davon weg, wird der Test rot; hängen bleibt er dank der Timeouts nicht.
+        URI failingProduct = URI.create(server.baseUrl() + "/product/1");
+        ThreadLocal<URI> requestedUri = new ThreadLocal<>();
+        CountDownLatch failingProductPassedGate = new CountDownLatch(1);
         CountDownLatch gateWaitStarted = new CountDownLatch(1);
-        RequestGate slowGate = new RequestGate(clock, duration -> {
-            if (Thread.currentThread().isVirtual()) {
-                gateWaitStarted.countDown();
+        // Wird nie heruntergezählt: Nur der Interrupt durch den Abbruch beendet das Warten vor dem Fallback.
+        CountDownLatch neverReleased = new CountDownLatch(1);
+        RequestGate blockingGate = new RequestGate(clock, duration -> {
+            URI uri = requestedUri.get();
+            if (uri == null || !uri.getPath().startsWith("/product/")) {
+                return;
             }
-            Thread.sleep(duration.toMillis());
+            if (uri.equals(failingProduct)) {
+                failingProductPassedGate.countDown();
+                return;
+            }
+            gateWaitStarted.countDown();
+            // Nur der Abbruch beendet diese Wartezeit vorzeitig; ohne ihn lässt das Gate die Anfrage nach Ablauf
+            // durch, und die Prüfung auf /product/2 bis /product/5 schlägt fehl.
+            neverReleased.await(2, TimeUnit.SECONDS);
         }, Duration.ofMillis(50));
-        scraper = createScraper(100, slowGate);
+        ScrapeProperties properties = new ScrapeProperties(
+                100, 4, 0, server.baseUrl(), "/sitemap_products.xml");
+        HttpRequester requester = new HttpRequester(http, clock, duration -> { }, blockingGate, properties) {
+            @Override
+            public HttpResponse<String> get(URI uri) throws IOException, InterruptedException {
+                requestedUri.set(uri);
+                try {
+                    boolean otherProduct = uri.getPath().startsWith("/product/") && !uri.equals(failingProduct);
+                    if (otherProduct) {
+                        failingProductPassedGate.await(10, TimeUnit.SECONDS);
+                    }
+                    HttpResponse<String> response = super.get(uri);
+                    if (uri.equals(failingProduct)) {
+                        gateWaitStarted.await(10, TimeUnit.SECONDS);
+                    }
+                    return response;
+                } finally {
+                    requestedUri.remove();
+                }
+            }
+        };
+        scraper = new AldiPriceScraper(requester, pageRepository, properties, clock, http, snapshots);
         stubFor(get(urlEqualTo("/robots.txt")).willReturn(aResponse().withStatus(404)));
         stubFor(get(urlEqualTo("/sitemap_products.xml")).willReturn(aResponse()
                 .withBody("""
@@ -427,7 +470,7 @@ class AldiPriceScraperTest {
         assertThatThrownBy(() -> scraper.scrape(true, IGNORE)).hasMessageContaining("HTTP 403");
 
         assertThat(gateWaitStarted.getCount()).isZero();
-        server.verify(0, getRequestedFor(urlEqualTo("/product/5")));
+        server.verify(0, getRequestedFor(urlMatching("/product/[2-5]")));
         assertThat(snapshots.readLatest().pages())
                 .extracting(AldiPriceSnapshotStore.SnapshotPage::url)
                 .contains(server.baseUrl() + "/product/5");
