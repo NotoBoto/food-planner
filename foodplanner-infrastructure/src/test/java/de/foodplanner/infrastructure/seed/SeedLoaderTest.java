@@ -18,9 +18,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -39,9 +41,14 @@ import de.foodplanner.infrastructure.PostgresTestConfiguration;
 @Import({PostgresTestConfiguration.class, SeedLoader.class, SeedLoaderTest.ProductRepositories.class})
 class SeedLoaderTest {
 
-    /** Die JDBC-Repositories sind paketprivat; das Detail wird über den Port {@link ProductRepository} gelesen. */
+    /**
+     * Die JDBC-Repositories sind paketprivat; das Detail wird über den Port {@link ProductRepository} gelesen. Der
+     * {@link TypeExcludeFilter} hält Testkonfigurationen anderer Tests im Paket (z. B. aus
+     * {@code ScrapeWriteTransactionTest}) aus dem Scan heraus.
+     */
     @TestConfiguration(proxyBeanMethods = false)
-    @ComponentScan("de.foodplanner.infrastructure.product")
+    @ComponentScan(basePackages = "de.foodplanner.infrastructure.product",
+            excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
     static class ProductRepositories {
     }
 
